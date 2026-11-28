@@ -23,6 +23,6 @@
     "qrcode-generator": "2.0.4"
   },
   "devDependencies": {
-    "tailwindcss": "3.4.19"
+    "tailwindcss": "4.3.5"
   }
 }
