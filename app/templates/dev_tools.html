@@ -1,0 +1,154 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+
+{% block scripts %}
+<script src="/static/js/pages/dev.js?v={{ asset_version }}"></script>
+<script src="/static/js/dev-tools-engine.js?v={{ asset_version }}"></script>
+{% endblock %}
+
+{% block content %}
+{% set T = {} %}{% for t in suite_tools %}{% set _ = T.update({t.tab: t}) %}{% endfor %}
+<div x-data="devSuite('{{ active_tab }}')" {{ ui.preset_attr(landing) }} class="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
+  {{ ui.suite_header(suite, suite_tools, landing) }}
+
+  {# ── JSON ─────────────────────────────────────────────── #}
+  <section x-show="activeTab === 'json'" class="card" {% if active_tab != 'json' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['json']) }}
+    <label class="label" for="json-in">Input (JSON or CSV)</label>
+    <textarea id="json-in" class="textarea h-56" x-model="json.input" spellcheck="false" placeholder='[{"name": "Ada", "role": "Engineer"}]'></textarea>
+    <div class="mt-4 flex flex-wrap gap-2">
+      <button type="button" class="btn" @click="jsonFormat(2)">Format</button>
+      <button type="button" class="btn-ghost" @click="jsonFormat(0)">Minify</button>
+      <button type="button" class="btn-ghost" @click="jsonValidate()">Validate</button>
+      <button type="button" class="btn-ghost" @click="jsonToCsv()">JSON → CSV</button>
+      <button type="button" class="btn-ghost" @click="csvToJson()">CSV → JSON</button>
+    </div>
+    <div x-show="json.message" x-cloak class="mt-4" :class="json.ok ? 'notice-ok' : 'notice-warn'" x-text="json.message"></div>
+    <template x-if="json.output">
+      <div class="mt-4">
+        <label class="label" for="json-out" x-text="'Result (' + json.outputType.toUpperCase() + ')'"></label>
+        <textarea id="json-out" class="textarea h-56" readonly x-model="json.output"></textarea>
+        <div class="mt-3 flex gap-2">
+          <button type="button" class="btn-ghost" @click="CoreRunner.copy(json.output)">Copy</button>
+          <button type="button" class="btn-success" @click="CoreRunner.downloadBlob(new Blob([json.output], {type: json.outputType === 'csv' ? 'text/csv' : 'application/json'}), 'data.' + json.outputType)">Download</button>
+        </div>
+      </div>
+    </template>
+  </section>
+
+  {# ── JWT ──────────────────────────────────────────────── #}
+  <section x-show="activeTab === 'jwt'" class="card" {% if active_tab != 'jwt' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['jwt']) }}
+    <label class="label" for="jwt-in">Token</label>
+    <textarea id="jwt-in" class="textarea h-28" x-model="jwt.input" @input="jwtDecode()" spellcheck="false" autocomplete="off" placeholder="eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9…"></textarea>
+    <p class="mt-2 text-xs text-ink-muted">Decoding is not verification: this does not check the signature.</p>
+    <div x-show="jwt.error" x-cloak class="notice-warn mt-4" x-text="jwt.error"></div>
+    <template x-if="jwt.out">
+      <div class="mt-6 space-y-4">
+        <div class="flex flex-wrap gap-2 text-xs">
+          <span class="badge-hybrid" x-text="'alg: ' + (jwt.out.alg || '?')"></span>
+          <template x-if="jwt.out.expiresAt"><span :class="jwt.out.expired ? 'badge-server' : 'badge-browser'" x-text="(jwt.out.expired ? 'Expired ' : 'Expires ') + jwt.out.expiresAt.toLocaleString()"></span></template>
+          <template x-if="jwt.out.issuedAt"><span class="badge-hybrid" x-text="'Issued ' + jwt.out.issuedAt.toLocaleString()"></span></template>
+          <template x-if="jwt.out.insecureAlg"><span class="badge-server">⚠ alg “none” — unsigned token</span></template>
+        </div>
+        <div class="grid gap-4 md:grid-cols-2">
+          <div><h3 class="label">Header</h3><pre class="overflow-x-auto rounded-xl bg-black/50 p-4 text-xs text-rose-300" x-text="JSON.stringify(jwt.out.header, null, 2)"></pre></div>
+          <div><h3 class="label">Payload</h3><pre class="overflow-x-auto rounded-xl bg-black/50 p-4 text-xs text-violet-300" x-text="JSON.stringify(jwt.out.payload, null, 2)"></pre></div>
+        </div>
+      </div>
+    </template>
+  </section>
+
+  {# ── Password ─────────────────────────────────────────── #}
+  <section x-show="activeTab === 'password'" class="card" {% if active_tab != 'password' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['password']) }}
+    <div class="max-w-xl space-y-5">
+      <div class="flex items-center gap-3 rounded-xl bg-black/50 p-4">
+        <code class="flex-1 break-all bg-transparent !p-0 text-lg font-bold tracking-wide text-emerald-300" x-text="pwd.value"></code>
+        <button type="button" class="btn-ghost" @click="CoreRunner.copy(pwd.value)">Copy</button>
+      </div>
+      <p class="text-xs text-ink-muted">Strength: <span class="font-semibold" :class="strength().cls" x-text="strength().label + ' (~' + pwd.bits + ' bits)'"></span></p>
+      <div><label class="label">Length (<span x-text="pwd.length"></span>)</label><input type="range" min="8" max="64" class="range" x-model.number="pwd.length" @input="genPwd()"></div>
+      <div class="grid grid-cols-2 gap-3 text-sm text-ink-fg">
+        <label class="flex items-center gap-2"><input type="checkbox" class="checkbox" x-model="pwd.lower" @change="genPwd()"> Lowercase</label>
+        <label class="flex items-center gap-2"><input type="checkbox" class="checkbox" x-model="pwd.upper" @change="genPwd()"> Uppercase</label>
+        <label class="flex items-center gap-2"><input type="checkbox" class="checkbox" x-model="pwd.digits" @change="genPwd()"> Numbers</label>
+        <label class="flex items-center gap-2"><input type="checkbox" class="checkbox" x-model="pwd.symbols" @change="genPwd()"> Symbols</label>
+        <label class="col-span-2 flex items-center gap-2"><input type="checkbox" class="checkbox" x-model="pwd.avoidAmbiguous" @change="genPwd()"> Avoid look-alikes (I, l, 1, O, 0)</label>
+      </div>
+      <button type="button" class="btn btn-block" @click="genPwd()">Generate new password</button>
+    </div>
+  </section>
+
+  {# ── QR code ──────────────────────────────────────────── #}
+  <section x-show="activeTab === 'qr'" class="card" {% if active_tab != 'qr' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['qr']) }}
+    <div class="grid gap-8 md:grid-cols-2">
+      <div class="space-y-4">
+        <div class="flex gap-2">
+          <template x-for="k in [['url','Link'],['text','Text'],['wifi','Wi-Fi']]" :key="k[0]">
+            <button type="button" :class="qr.kind === k[0] ? 'tab tab-active' : 'tab'" @click="qr.kind = k[0]; makeQR()" x-text="k[1]"></button>
+          </template>
+        </div>
+        <template x-if="qr.kind !== 'wifi'">
+          <div><label class="label" for="qr-text" x-text="qr.kind === 'url' ? 'Web address' : 'Text'"></label>
+            <textarea id="qr-text" class="textarea h-24 !font-sans !text-sm" x-model="qr.text" @input.debounce.250ms="makeQR()" :placeholder="qr.kind === 'url' ? 'https://example.com' : 'Any text'"></textarea></div>
+        </template>
+        <template x-if="qr.kind === 'wifi'">
+          <div class="space-y-3">
+            <div><label class="label" for="qr-ssid">Network name (SSID)</label><input id="qr-ssid" class="input" x-model="qr.ssid" @input.debounce.250ms="makeQR()"></div>
+            <div><label class="label" for="qr-wpw">Password</label><input id="qr-wpw" class="input" x-model="qr.wifiPassword" @input.debounce.250ms="makeQR()" autocomplete="off"></div>
+            <div><label class="label" for="qr-sec">Security</label><select id="qr-sec" class="select" x-model="qr.security" @change="makeQR()"><option value="WPA">WPA/WPA2/WPA3</option><option value="WEP">WEP</option><option value="nopass">None</option></select></div>
+          </div>
+        </template>
+        <div class="grid grid-cols-2 gap-3">
+          <div><label class="label" for="qr-ecc">Error correction</label><select id="qr-ecc" class="select" x-model="qr.ecc" @change="makeQR()"><option value="L">Low</option><option value="M">Medium</option><option value="Q">High</option><option value="H">Highest</option></select></div>
+          <div><label class="label" for="qr-scale">Size</label><select id="qr-scale" class="select" x-model.number="qr.scale" @change="makeQR()"><option value="6">Small</option><option value="10">Medium</option><option value="16">Large</option></select></div>
+          <label class="flex items-center gap-2 text-sm text-ink-fg">Colour <input type="color" x-model="qr.dark" @change="makeQR()" class="h-7 w-10 rounded bg-transparent"></label>
+          <label class="flex items-center gap-2 text-sm text-ink-fg">Background <input type="color" x-model="qr.light" @change="makeQR()" class="h-7 w-10 rounded bg-transparent"></label>
+        </div>
+      </div>
+      <div class="flex flex-col items-center justify-center gap-4 rounded-2xl border border-ink-line bg-ink-surface p-6">
+        <template x-if="qr.url"><img :src="qr.url" alt="Generated QR code" class="max-w-full rounded-lg bg-white" style="width: 260px; image-rendering: pixelated"></template>
+        <template x-if="!qr.url"><p class="text-sm text-ink-muted">Your QR code will appear here.</p></template>
+        <div class="flex gap-3" x-show="qr.url">
+          <button type="button" class="btn-success" @click="downloadQR('png')">Download PNG</button>
+          <button type="button" class="btn-ghost" @click="downloadQR('svg')">Download SVG</button>
+        </div>
+        <p class="text-xs text-ink-muted">Test the code with your phone before printing it.</p>
+      </div>
+    </div>
+  </section>
+
+  {# ── Currency ─────────────────────────────────────────── #}
+  <section x-show="activeTab === 'currency'" class="card" {% if active_tab != 'currency' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['currency']) }}
+    <div class="grid items-end gap-4 md:grid-cols-[1fr_1fr_auto_1fr]">
+      <div><label class="label" for="cur-amt">Amount</label><input id="cur-amt" type="number" min="0" step="any" class="input text-lg font-bold" x-model.number="cur.amount"></div>
+      <div><label class="label" for="cur-from">From</label>
+        <select id="cur-from" class="select" x-model="cur.from" @change="loadRates()">
+          <template x-for="c in currencyList()" :key="'f' + c"><option :value="c" x-text="c + ' — ' + DevToolsEngine.currencyName(c)" :selected="c === cur.from"></option></template>
+        </select></div>
+      <button type="button" class="btn-ghost mb-0.5" @click="[cur.from, cur.to] = [cur.to, cur.from]; loadRates()" aria-label="Swap currencies">⇄</button>
+      <div><label class="label" for="cur-to">To</label>
+        <select id="cur-to" class="select" x-model="cur.to">
+          <template x-for="c in currencyList()" :key="'t' + c"><option :value="c" x-text="c + ' — ' + DevToolsEngine.currencyName(c)" :selected="c === cur.to"></option></template>
+        </select></div>
+    </div>
+    <div class="mt-8 rounded-2xl border border-brand-violet/30 bg-brand-violet/10 p-6 text-center" aria-live="polite">
+      <template x-if="cur.loading"><p class="text-sm text-ink-muted">Loading rates…</p></template>
+      <template x-if="!cur.loading && cur.error"><p class="text-sm text-amber-200" x-text="cur.error"></p></template>
+      <template x-if="!cur.loading && !cur.error && cur.rates">
+        <div>
+          <p class="text-3xl font-black text-white"><span x-text="money(cur.amount, cur.from)"></span> = <span class="gradient-text" x-text="money(converted(), cur.to)"></span></p>
+          <p class="mt-2 text-xs text-ink-muted" x-text="'1 ' + cur.from + ' = ' + rate().toLocaleString(undefined, {maximumFractionDigits: 6}) + ' ' + cur.to + ' · rates for ' + cur.date"></p>
+        </div>
+      </template>
+    </div>
+    <p class="mt-4 text-xs text-ink-muted">Rates: open, CC0-licensed data from the <a class="text-brand-glow hover:underline" href="https://github.com/fawazahmed0/exchange-api" rel="noopener" target="_blank">exchange-api</a> project, updated daily. For information only — not for trading or financial decisions.</p>
+  </section>
+
+  {{ ui.howto(active_tool, landing, related_landings) }}
+</div>
+{% endblock %}
+

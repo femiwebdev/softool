@@ -1,0 +1,28 @@
+{
+  "name": "softool",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Free, open-source, privacy-first file tools. Builds the CSS and copies pinned browser libraries into app/static/vendor.",
+  "license": "MIT",
+  "scripts": {
+    "build:css": "tailwindcss -c tailwind.config.js -i app/static/src/app.css -o app/static/css/app.css --minify",
+    "watch:css": "tailwindcss -c tailwind.config.js -i app/static/src/app.css -o app/static/css/app.css --watch",
+    "build:vendor": "node scripts/build-vendor.mjs",
+    "build": "npm run build:vendor && npm run build:css"
+  },
+  "dependencies": {
+    "@ffmpeg/core": "0.11.0",
+    "@ffmpeg/ffmpeg": "0.11.6",
+    "@neslinesli93/qpdf-wasm": "0.3.1",
+    "alpinejs": "3.17.5",
+    "heic2any": "0.0.4",
+    "jszip": "3.10.2",
+    "onnxruntime-web": "1.31.1",
+    "pdf-lib": "1.17.1",
+    "pdfjs-dist": "3.11.174",
+    "qrcode-generator": "2.0.4"
+  },
+  "devDependencies": {
+    "tailwindcss": "3.4.19"
+  }
+}

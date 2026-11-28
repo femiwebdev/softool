@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+
+{% block structured_data %}
+<script type="application/ld+json">
+{{ {"@context": "https://schema.org", "@type": "WebSite", "name": app_name, "url": settings.site_url ~ "/", "description": meta_description} | tojson }}
+</script>
+{% endblock %}
+
+{% block scripts %}
+<script src="/static/js/pages/home.js?v={{ asset_version }}"></script>
+<script src="/static/js/image-tools-engine.js?v={{ asset_version }}"></script>
+<script src="/static/js/pdf-tools-engine.js?v={{ asset_version }}"></script>
+{% endblock %}
+
+{% block content %}
+<script type="application/json" id="tool-data">{{ tool_data | tojson }}</script>
+
+<div x-data="home()">
+  <section class="hero-glow bg-grid relative overflow-hidden">
+    <div class="relative z-10 mx-auto w-full max-w-5xl px-4 py-20 text-center sm:px-6 sm:py-24 lg:px-8">
+      <div class="mb-8 inline-flex flex-wrap items-center justify-center gap-2 rounded-full border border-ink-line bg-ink-surface/60 px-4 py-1.5 text-xs font-medium text-ink-muted">
+        <span>Free</span><span aria-hidden="true">·</span><span>No sign-up</span><span aria-hidden="true">·</span><span>Works offline</span>{% if edition == 'lite' %}<span aria-hidden="true">·</span><span>Open source</span>{% endif %}
+      </div>
+      <h1 class="mb-6 text-4xl font-black leading-[1.05] tracking-tight text-white sm:text-6xl">
+        Free PDF &amp; image tools<br><span class="gradient-text">that keep your files private.</span>
+      </h1>
+      <p class="mx-auto mb-8 max-w-2xl text-lg leading-relaxed text-ink-muted">
+        Compress PDFs and photos to an exact size like 20 KB or 200 KB, make passport photos with a white background, merge, sign and convert —
+        {% set local = all_tools | selectattr('runs', 'ne', 'server') | list | length %}
+        <strong class="text-ink-fg">{% if local == all_tools | length %}All {{ local }} tools run{% else %}{{ local }} of our {{ all_tools | length }} tools run{% endif %} entirely in your browser</strong>, so your files never leave your device.
+      </p>
+      <div class="mb-12 flex flex-wrap justify-center gap-3 text-xs">
+        {{ ui.runs_badge('browser') }}{% if edition == 'pro' %} {{ ui.runs_badge('hybrid') }} {{ ui.runs_badge('server') }}{% endif %}
+      </div>
+
+      {# Quick batch: browser-only actions #}
+      <div class="mx-auto max-w-2xl text-left">
+        {{ ui.dropzone('quickInput', 'addFiles', '', 'Drop files here for a quick batch job', 'Images, HEIC photos or PDFs · processed on your device', true) }}
+
+        <template x-if="files.length">
+          <div class="mt-4 space-y-3">
+            <div class="flex items-center justify-between px-1 text-xs font-semibold text-ink-muted">
+              <span class="text-white" x-text="files.length + (files.length === 1 ? ' file' : ' files')"></span>
+              <button type="button" class="btn-danger-link" @click="clear()">Clear all</button>
+            </div>
+            <div class="max-h-48 space-y-1.5 overflow-y-auto">
+              <template x-for="(f, i) in files" :key="i">
+                <div class="file-row">
+                  <span class="truncate text-ink-fg" x-text="f.name"></span>
+                  <span class="flex items-center gap-3"><span class="text-ink-muted" x-text="fmt(f.size)"></span>
+                    <button type="button" class="text-ink-muted hover:text-red-300" @click="files.splice(i, 1)" :aria-label="'Remove ' + f.name">✕</button></span>
+                </div>
+              </template>
+            </div>
+            <div class="card-tight">
+              <label class="label" for="quick-action">What should happen?</label>
+              <select id="quick-action" class="select" x-model="action">
+                <option value="compress_jpg">Compress images to JPG</option>
+                <option value="convert_webp">Convert images to WebP</option>
+                <option value="heic_jpg">Convert HEIC photos to JPG</option>
+                <option value="merge_pdf">Merge PDFs into one</option>
+                <option value="pdf_markdown">Extract PDF text to Markdown</option>
+                <option value="create_zip">Put everything in a ZIP</option>
+              </select>
+            </div>
+            {{ ui.progress('busy', 'percent', 'status') }}
+            <button type="button" class="btn btn-block" @click="run()" :disabled="busy">
+              <span x-text="busy ? 'Working…' : 'Start'"></span>
+            </button>
+            <template x-if="results.length">
+              <div class="card-tight space-y-2">
+                <div class="flex items-center justify-between">
+                  <h3 class="text-xs font-bold text-brand-glow">Ready to download</h3>
+                  <button type="button" class="btn-ghost !py-1 text-xs" x-show="results.length > 1" @click="CoreRunner.downloadZip(results, 'softool-batch.zip')">Download all (.zip)</button>
+                </div>
+                <template x-for="(r, i) in results" :key="i">
+                  <div class="file-row">
+                    <span class="truncate" x-text="r.name"></span>
+                    <button type="button" class="btn !px-3 !py-1 text-xs" @click="CoreRunner.downloadBlob(r.blob, r.name)">Download</button>
+                  </div>
+                </template>
+              </div>
+            </template>
+          </div>
+        </template>
+      </div>
+    </div>
+  </section>
+
+  <section class="mx-auto max-w-7xl px-4 pt-16 sm:px-6 lg:px-8" aria-labelledby="popular-title">
+    <h2 id="popular-title" class="mb-6 text-center text-2xl font-black text-white">Popular tasks</h2>
+    <ul class="flex flex-wrap justify-center gap-2">
+      {% for lp in popular_landings %}<li><a href="/{{ lp.slug }}/" class="btn-ghost !py-1.5 text-xs">{{ lp.h1 }}</a></li>{% endfor %}
+    </ul>
+  </section>
+
+  <section id="all-tools" class="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">
+    <div class="mb-10 text-center">
+      <h2 class="mb-3 text-3xl font-black text-white sm:text-4xl">All tools</h2>
+      <p class="text-ink-muted">Every tool shows where your file is processed.</p>
+    </div>
+    <div class="mb-6 flex flex-wrap justify-center gap-2">
+      <template x-for="c in categories" :key="c.id">
+        <button type="button" @click="category = c.id" :class="category === c.id ? 'tab tab-active' : 'tab'" x-text="c.name"></button>
+      </template>
+    </div>
+    <div class="relative mx-auto mb-10 max-w-md">
+      <label for="tool-search" class="sr-only">Search tools</label>
+      <input id="tool-search" type="search" x-model="query" placeholder="Search tools…" class="input pl-10">
+      <svg class="absolute left-3.5 top-3 h-4 w-4 text-ink-muted" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+    </div>
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+      <template x-for="t in filtered" :key="t.slug">
+        <a :href="'/tools/' + t.slug + '/'" class="glow-card group flex flex-col justify-between p-5">
+          <div>
+            <div class="mb-4 flex items-center justify-between">
+              <span class="text-2xl" x-text="t.icon" aria-hidden="true"></span>
+              <span :class="'badge-' + t.runs" x-text="runsShort[t.runs]"></span>
+            </div>
+            <h3 class="mb-1.5 text-sm font-bold text-white group-hover:text-brand-glow" x-text="t.name"></h3>
+            <p class="text-xs leading-relaxed text-ink-muted" x-text="t.summary"></p>
+          </div>
+        </a>
+      </template>
+    </div>
+    <p x-show="!filtered.length" x-cloak class="mt-8 text-center text-sm text-ink-muted">No tools match “<span x-text="query"></span>”.</p>
+    <noscript>
+      <ul class="grid grid-cols-1 gap-2 sm:grid-cols-3">
+        {% for t in all_tools %}<li><a class="text-brand-glow" href="/tools/{{ t.slug }}/">{{ t.name }}</a></li>{% endfor %}
+      </ul>
+    </noscript>
+  </section>
+
+  <section class="bg-[#0B0B16] px-4 py-20">
+    <div class="mx-auto grid max-w-6xl grid-cols-1 gap-6 md:grid-cols-3">
+      <div class="glow-card p-8">
+        <div class="mb-4 text-2xl" aria-hidden="true">🛡️</div>
+        <h3 class="mb-3 text-lg font-bold text-white">Private by default</h3>
+        <p class="text-sm leading-relaxed text-ink-muted">Tools use WebAssembly and Canvas on your own device. No account, no tracking cookies, no ads. Watch the “0 bytes uploaded” meter on each tool.</p>
+      </div>
+      <div class="glow-card p-8">
+        <div class="mb-4 text-2xl" aria-hidden="true">📶</div>
+        <h3 class="mb-3 text-lg font-bold text-white">Light on data, works offline</h3>
+        <p class="text-sm leading-relaxed text-ink-muted">Install it like an app from your browser menu. After the first visit, tools keep working without internet — great when data is expensive.</p>
+      </div>
+      <div class="glow-card p-8">
+        <div class="mb-4 text-2xl" aria-hidden="true">📖</div>
+        <h3 class="mb-3 text-lg font-bold text-white">Built on trusted open source</h3>
+        <p class="text-sm leading-relaxed text-ink-muted">pdf-lib, pdf.js, QPDF, FFmpeg and U²-Net — no paid or closed APIs. <a href="/open-source/" class="text-brand-glow hover:underline">See the full list</a>.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq" class="mx-auto max-w-3xl px-4 py-20 sm:px-6 lg:px-8">
+    <h2 class="mb-10 text-center text-3xl font-black text-white">Questions</h2>
+    <div class="space-y-3" x-data="{ open: null }">
+      {% if edition == 'lite' %}
+      {% set faqs = [
+        ("Is it really free?", "Yes. No subscriptions, paywalls, watermarks or sign-ups."),
+        ("Are my files uploaded?", "No. Every tool runs in your browser, so your files never leave your device. The meter on each tool shows 0 bytes uploaded."),
+        ("How do I compress a PDF or photo to an exact size?", "Open Compress PDF or Compress images, type the size your portal accepts (for example 200 KB) and choose your file."),
+        ("Does it work on my phone and offline?", "Yes. Open it in your phone's browser and choose “Add to Home screen”. After the first visit most tools work without internet."),
+        ("Is anything coming soon?", "Word/Excel to PDF and AI image generation need a server, so they are not in this free online version yet."),
+      ] %}
+      {% else %}
+      {% set faqs = [
+        ("Is it really free?", "Yes. No subscriptions, paywalls, watermarks or sign-ups."),
+        ("Are my files uploaded?", "Only for tools labelled “Uploaded to our server” (Office → PDF, AI Studio, and optional server modes). Everything else runs on your device."),
+        ("What happens to uploaded files?", "They are written to a private temporary folder, processed, sent back to you and deleted straight away. They are never shared with third parties, and server logs do not record file names or contents."),
+        ("How big can files be?", "Browser tools are limited only by your device's memory. Server tools accept files up to " ~ settings.max_upload_mb ~ " MB."),
+      ] %}
+      {% endif %}
+      {% for q, a in faqs %}
+      <div class="glow-card overflow-hidden">
+        <button type="button" class="flex w-full items-center justify-between p-5 text-left text-sm font-semibold text-white" @click="open = open === {{ loop.index }} ? null : {{ loop.index }}" :aria-expanded="open === {{ loop.index }}">
+          <span>{{ q }}</span><span class="ml-4 text-lg text-brand-violet" x-text="open === {{ loop.index }} ? '−' : '+'"></span>
+        </button>
+        <div x-show="open === {{ loop.index }}" x-cloak class="border-t border-ink-line px-5 pb-5 pt-4 text-sm leading-relaxed text-ink-muted">{{ a }}</div>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+{% endblock %}
+

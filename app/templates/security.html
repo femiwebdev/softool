@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block content %}
+<article class="mx-auto max-w-4xl px-4 py-14 sm:px-6 lg:px-8">
+  <h1 class="mb-2 text-3xl font-black text-white">Security</h1>
+  <p class="mb-10 text-sm text-ink-muted">How {{ app_name }} is built to protect you and itself.</p>
+  <div class="prose-dark">
+    <h2>In your browser</h2>
+    <ul>
+      <li><strong>No third-party code:</strong> every script and WebAssembly module is served from this site, pinned to an exact version with npm lockfile integrity hashes. A <a href="/static/vendor/manifest.json">manifest with SHA-384 hashes</a> of every served library is published.</li>
+      <li><strong>Strict Content-Security-Policy</strong> — only script files from this site may run, so injected scripts are blocked. Pages cannot be framed by other sites (clickjacking protection).</li>
+      <li>PDFs are rendered with pdf.js font evaluation disabled, closing a known class of malicious-PDF attacks.</li>
+    </ul>
+
+    {% if edition == 'lite' %}
+    <h2>No server, no uploads</h2>
+    <p>This site is static files only. There is no server code that could receive, store or leak your files — every tool runs in your browser.</p>
+    {% else %}
+    <h2>On the server</h2>
+    <ul>
+      <li><strong>Upload limits enforced while streaming</strong> — oversized uploads are cut off even when the browser lies about their size.</li>
+      <li><strong>File-type checks by content</strong>, not by name. Uploaded file names are never used as paths on disk.</li>
+      <li><strong>Per-visitor rate limits</strong> on every server tool, with stricter daily limits for AI.</li>
+      <li><strong>Concurrency limits and hard timeouts</strong> on LibreOffice and FFmpeg; runaway processes are killed.</li>
+      <li><strong>Cross-site request blocking:</strong> other websites cannot make your browser submit files to us.</li>
+      <li>Every request gets a private temporary folder that is deleted afterwards. There is no database and no file storage to breach.</li>
+      <li>Hardened HTTP headers: HSTS, X-Content-Type-Options, Referrer-Policy, Permissions-Policy, Cross-Origin-Opener/Resource-Policy.</li>
+    </ul>
+
+    {% endif %}
+
+    <h2>Reporting a vulnerability</h2>
+    <p>Please report security issues privately{% if settings.source_code_url %} through the <a href="{{ settings.source_code_url }}" rel="noopener">project repository</a>'s security advisory feature{% endif %}. See <code>SECURITY.md</code> in the source code.</p>
+  </div>
+</article>
+{% endblock %}

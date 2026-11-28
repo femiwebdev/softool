@@ -1,0 +1,262 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+
+{% block scripts %}
+<script src="/static/js/pages/pdf.js?v={{ asset_version }}"></script>
+<script src="/static/js/pdf-tools-engine.js?v={{ asset_version }}"></script>
+{% endblock %}
+
+{% block content %}
+{% set T = {} %}{% for t in suite_tools %}{% set _ = T.update({t.tab: t}) %}{% endfor %}
+<div x-data="pdfSuite('{{ active_tab }}')" {{ ui.preset_attr(landing) }} class="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
+  {{ ui.suite_header(suite, suite_tools, landing) }}
+
+  {# ── Merge ───────────────────────────────────────────── #}
+  <section x-show="activeTab === 'merge'" class="card" {% if active_tab != 'merge' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['merge']) }}
+    {{ ui.dropzone('mergeIn', 'addMerge', 'application/pdf,.pdf', 'Choose PDF files', 'Select two or more · drag to reorder below', true) }}
+    <template x-if="merge.files.length">
+      <div class="mt-6 space-y-4">
+        <ol class="space-y-1.5">
+          <template x-for="(f, i) in merge.files" :key="f.name + i">
+            <li class="file-row" draggable="true" @dragstart="merge.drag = i" @dragover.prevent @drop.prevent="moveItem(merge.files, merge.drag, i)">
+              <span class="flex items-center gap-2 truncate"><span class="cursor-grab text-ink-muted" aria-hidden="true">⋮⋮</span><span class="truncate" x-text="(i + 1) + '. ' + f.name"></span></span>
+              <span class="flex items-center gap-2">
+                <button type="button" class="text-ink-muted hover:text-white" @click="moveItem(merge.files, i, i - 1)" :disabled="i === 0" aria-label="Move up">↑</button>
+                <button type="button" class="text-ink-muted hover:text-white" @click="moveItem(merge.files, i, i + 1)" :disabled="i === merge.files.length - 1" aria-label="Move down">↓</button>
+                <button type="button" class="btn-danger-link" @click="merge.files.splice(i, 1)">Remove</button>
+              </span>
+            </li>
+          </template>
+        </ol>
+        <button type="button" class="btn btn-block" :disabled="merge.files.length < 2 || busy" @click="runMerge()">
+          <span x-text="busy ? 'Merging…' : 'Merge ' + merge.files.length + ' PDFs'"></span>
+        </button>
+      </div>
+    </template>
+  </section>
+
+  {# ── Split ───────────────────────────────────────────── #}
+  <section x-show="activeTab === 'splitter'" class="card" {% if active_tab != 'splitter' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['splitter']) }}
+    <template x-if="!split.file">{{ ui.dropzone('splitIn', 'pickSplit', 'application/pdf,.pdf', 'Choose a PDF to split', 'Runs on your device') }}</template>
+    <template x-if="split.file">
+      <div class="space-y-5">
+        <div class="file-row"><span class="truncate" x-text="split.file.name + ' · ' + split.pages + ' pages'"></span><button type="button" class="btn-danger-link" @click="split.file = null">Change file</button></div>
+        <div>
+          <label class="label" for="split-range">Pages to extract</label>
+          <input id="split-range" class="input font-mono" x-model="split.range" placeholder="e.g. 1,3,5-8 — leave blank for all pages">
+        </div>
+        <fieldset class="flex flex-wrap gap-4 text-sm text-ink-fg">
+          <legend class="label">Output</legend>
+          <label class="flex items-center gap-2"><input type="radio" class="checkbox" value="one" x-model="split.mode"> One PDF with these pages</label>
+          <label class="flex items-center gap-2"><input type="radio" class="checkbox" value="each" x-model="split.mode"> One PDF per page (ZIP)</label>
+        </fieldset>
+        <button type="button" class="btn btn-block" :disabled="busy" @click="runSplit()"><span x-text="busy ? 'Splitting…' : 'Split PDF'"></span></button>
+      </div>
+    </template>
+  </section>
+
+  {# ── Organise ────────────────────────────────────────── #}
+  <section x-show="activeTab === 'organise'" class="card" {% if active_tab != 'organise' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['organise']) }}
+    <template x-if="!org.file">{{ ui.dropzone('orgIn', 'pickOrganise', 'application/pdf,.pdf', 'Choose a PDF to organise', 'Every page appears as a thumbnail') }}</template>
+    <template x-if="org.file">
+      <div class="space-y-5">
+        <div class="file-row"><span class="truncate" x-text="org.file.name"></span><button type="button" class="btn-danger-link" @click="org.file = null; org.pages = []">Change file</button></div>
+        {{ ui.progress('org.loading', 'org.loadPct', "'Rendering pages…'") }}
+        <div class="flex flex-wrap gap-2">
+          <button type="button" class="btn-ghost" @click="org.pages.forEach(p => p.rotation = (p.rotation + 90) % 360)">Rotate all ↻</button>
+          <button type="button" class="btn-ghost" @click="org.pages.reverse()">Reverse order</button>
+          <button type="button" class="btn-ghost" @click="org.pages.forEach(p => p.deleted = false)">Restore deleted</button>
+          <span class="ml-auto self-center text-xs text-ink-muted" x-text="org.pages.filter(p => !p.deleted).length + ' of ' + org.pages.length + ' pages kept'"></span>
+        </div>
+        <ol class="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+          <template x-for="(p, i) in org.pages" :key="p.index">
+            <li class="rounded-xl border bg-ink-surface p-2 transition" :class="p.deleted ? 'border-red-500/40 opacity-40' : 'border-ink-line'"
+                draggable="true" @dragstart="org.drag = i" @dragover.prevent @drop.prevent="moveItem(org.pages, org.drag, i)">
+              <div class="relative flex h-36 items-center justify-center overflow-hidden rounded-lg bg-white/5">
+                <img :src="p.src" :alt="'Page ' + (p.index + 1)" class="max-h-full max-w-full transition-transform" :style="'transform: rotate(' + p.rotation + 'deg)'">
+                <span class="absolute left-1.5 top-1.5 rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-semibold text-white" x-text="p.index + 1"></span>
+              </div>
+              <div class="mt-2 flex items-center justify-center text-xs">
+                <span class="flex flex-wrap justify-center gap-0.5">
+                  <button type="button" class="rounded px-1.5 hover:bg-ink-card" @click="moveItem(org.pages, i, i - 1)" aria-label="Move left">←</button>
+                  <button type="button" class="rounded px-1.5 hover:bg-ink-card" @click="moveItem(org.pages, i, i + 1)" aria-label="Move right">→</button>
+                  <button type="button" class="rounded px-1.5 hover:bg-ink-card" @click="p.rotation = (p.rotation + 90) % 360" aria-label="Rotate">↻</button>
+                  <button type="button" class="rounded px-1.5 text-red-300 hover:bg-ink-card" @click="p.deleted = !p.deleted" :aria-label="p.deleted ? 'Restore page' : 'Delete page'" x-text="p.deleted ? '↺' : '✕'"></button>
+                </span>
+              </div>
+            </li>
+          </template>
+        </ol>
+        <button type="button" class="btn btn-block" :disabled="busy || org.loading" @click="runOrganise()"><span x-text="busy ? 'Saving…' : 'Export organised PDF'"></span></button>
+      </div>
+    </template>
+  </section>
+
+  {# ── Sign ────────────────────────────────────────────── #}
+  <section x-show="activeTab === 'signature'" class="card" {% if active_tab != 'signature' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['signature']) }}
+    <div class="grid gap-6 md:grid-cols-2">
+      <div>
+        <span class="label">1. Draw your signature</span>
+        <canvas x-ref="sig" width="600" height="200" class="h-40 w-full touch-none rounded-xl border border-ink-line bg-white"
+                @pointerdown="sigStart($event)" @pointermove="sigMove($event)" @pointerup="sig.drawing = false" @pointerleave="sig.drawing = false"></canvas>
+        <div class="mt-2 flex items-center justify-between text-xs">
+          <label class="flex items-center gap-2 text-ink-muted">Ink <input type="color" x-model="sig.color" class="h-6 w-8 rounded border-0 bg-transparent"></label>
+          <button type="button" class="btn-danger-link" @click="clearSig()">Clear</button>
+        </div>
+      </div>
+      <div class="space-y-4">
+        <div>
+          <span class="label">2. Choose the PDF</span>
+          <input type="file" accept="application/pdf,.pdf" class="input" @change="pickSign($event.target.files)">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="label" for="sig-page">Page</label>
+            <input id="sig-page" type="number" min="1" :max="sign.pages || 1" class="input" x-model.number="sign.page">
+          </div>
+          <div>
+            <label class="label" for="sig-pos">Position</label>
+            <select id="sig-pos" class="select" x-model="sign.position">
+              <option value="bottom-right">Bottom right</option><option value="bottom-left">Bottom left</option>
+              <option value="bottom-center">Bottom centre</option><option value="center">Centre</option>
+              <option value="top-right">Top right</option><option value="top-left">Top left</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="label">Size (<span x-text="sign.width + '% of page width'"></span>)</label>
+          <input type="range" min="10" max="60" class="range" x-model.number="sign.width">
+        </div>
+        <button type="button" class="btn btn-block" :disabled="!sign.file || busy" @click="runSign()"><span x-text="busy ? 'Signing…' : 'Sign & download'"></span></button>
+        <p class="text-xs text-ink-muted">This adds a visible signature image. It is not a certificate-based digital signature.</p>
+      </div>
+    </div>
+  </section>
+
+  {# ── PDF → images ────────────────────────────────────── #}
+  <section x-show="activeTab === 'to-images'" class="card" {% if active_tab != 'to-images' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['to-images']) }}
+    <template x-if="!toImg.file">{{ ui.dropzone('toImgIn', 'pickToImg', 'application/pdf,.pdf', 'Choose a PDF', 'Each page becomes an image') }}</template>
+    <template x-if="toImg.file">
+      <div class="space-y-5">
+        <div class="file-row"><span class="truncate" x-text="toImg.file.name"></span><button type="button" class="btn-danger-link" @click="toImg.file = null">Change file</button></div>
+        <div class="grid gap-4 sm:grid-cols-3">
+          <div><label class="label" for="ti-fmt">Format</label><select id="ti-fmt" class="select" x-model="toImg.format"><option value="png">PNG (sharp)</option><option value="jpeg">JPG (smaller)</option></select></div>
+          <div><label class="label" for="ti-scale">Resolution</label><select id="ti-scale" class="select" x-model.number="toImg.scale"><option value="1">Screen (72 dpi)</option><option value="2">High (144 dpi)</option><option value="3">Print (216 dpi)</option></select></div>
+          <div><label class="label" for="ti-range">Pages</label><input id="ti-range" class="input font-mono" x-model="toImg.range" placeholder="All"></div>
+        </div>
+        {{ ui.progress('busy', 'percent', 'status') }}
+        <button type="button" class="btn btn-block" :disabled="busy" @click="runToImages()"><span x-text="busy ? 'Rendering…' : 'Convert to images'"></span></button>
+      </div>
+    </template>
+  </section>
+
+  {# ── Images → PDF ────────────────────────────────────── #}
+  <section x-show="activeTab === 'from-images'" class="card" {% if active_tab != 'from-images' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['from-images']) }}
+    {{ ui.dropzone('fromImgIn', 'addFromImg', 'image/*', 'Choose images', 'JPG, PNG, WebP or GIF · drag to reorder below', true) }}
+    <template x-if="fromImg.files.length">
+      <div class="mt-6 space-y-5">
+        <ol class="space-y-1.5">
+          <template x-for="(f, i) in fromImg.files" :key="f.name + i">
+            <li class="file-row" draggable="true" @dragstart="fromImg.drag = i" @dragover.prevent @drop.prevent="moveItem(fromImg.files, fromImg.drag, i)">
+              <span class="truncate" x-text="(i + 1) + '. ' + f.name"></span>
+              <span class="flex items-center gap-2">
+                <button type="button" class="text-ink-muted hover:text-white" @click="moveItem(fromImg.files, i, i - 1)" aria-label="Move up">↑</button>
+                <button type="button" class="text-ink-muted hover:text-white" @click="moveItem(fromImg.files, i, i + 1)" aria-label="Move down">↓</button>
+                <button type="button" class="btn-danger-link" @click="fromImg.files.splice(i, 1)">Remove</button>
+              </span>
+            </li>
+          </template>
+        </ol>
+        <div class="grid gap-4 sm:grid-cols-2">
+          <div><label class="label" for="fi-size">Page size</label><select id="fi-size" class="select" x-model="fromImg.pageSize"><option value="fit">Same as image</option><option value="a4">A4</option><option value="letter">US Letter</option></select></div>
+          <div><label class="label" for="fi-margin">Margin</label><select id="fi-margin" class="select" x-model.number="fromImg.margin"><option value="0">None</option><option value="18">Small</option><option value="36">Normal</option></select></div>
+        </div>
+        {{ ui.progress('busy', 'percent', 'status') }}
+        <button type="button" class="btn btn-block" :disabled="busy" @click="runFromImages()"><span x-text="busy ? 'Building PDF…' : 'Create PDF'"></span></button>
+      </div>
+    </template>
+  </section>
+
+  {# ── Markdown ────────────────────────────────────────── #}
+  <section x-show="activeTab === 'markdown'" class="card" {% if active_tab != 'markdown' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['markdown']) }}
+    {{ ui.dropzone('mdIn', 'runMarkdown', 'application/pdf,.pdf', 'Choose a PDF', 'Scanned PDFs (images of text) contain no text to extract') }}
+    <p x-show="busy && activeTab === 'markdown'" x-cloak class="mt-4 text-sm text-brand-glow">Extracting text…</p>
+    <template x-if="md.result">
+      <div class="mt-6 space-y-3">
+        <textarea readonly class="textarea h-72" x-model="md.result" aria-label="Extracted Markdown"></textarea>
+        <div class="flex gap-3">
+          <button type="button" class="btn-success" @click="CoreRunner.downloadBlob(new Blob([md.result], {type: 'text/markdown'}), md.name)">Download .md</button>
+          <button type="button" class="btn-ghost" @click="CoreRunner.copy(md.result)">Copy</button>
+        </div>
+      </div>
+    </template>
+  </section>
+
+  {# ── File tools: compress / protect / unlock / repair (browser) and Office → PDF (server, Pro only) ── #}
+  {% for tab, cfg in {
+      'compress': {'accept': 'application/pdf,.pdf', 'title': 'Choose a PDF to compress', 'button': 'Compress PDF'},
+      'protect':  {'accept': 'application/pdf,.pdf', 'title': 'Choose a PDF to protect',  'button': 'Encrypt PDF'},
+      'unlock':   {'accept': 'application/pdf,.pdf', 'title': 'Choose a protected PDF',   'button': 'Unlock PDF'},
+      'repair':   {'accept': 'application/pdf,.pdf', 'title': 'Choose a damaged PDF',     'button': 'Repair PDF'},
+      'docx':     {'accept': '.docx,.doc,.odt,.rtf,.pptx,.ppt,.odp,.xlsx,.xls,.ods', 'title': 'Choose a document', 'button': 'Convert to PDF'},
+  }.items() if tab in T %}
+  <section x-show="activeTab === '{{ tab }}'" class="card" {% if active_tab != tab %}x-cloak{% endif %}>
+    {{ ui.panel_header(T[tab]) }}
+    <template x-if="!files.{{ tab }}">{{ ui.dropzone(tab ~ 'In', 'pickFile', cfg.accept, cfg.title, ('Up to ' ~ settings.max_upload_mb ~ ' MB') if tab == 'docx' else 'Processed on your device — nothing is uploaded', arg=tab) }}</template>
+    <template x-if="files.{{ tab }}">
+      <div class="space-y-5">
+        <div class="file-row"><span class="truncate" x-text="files.{{ tab }}.name + ' · ' + fmt(files.{{ tab }}.size)"></span><button type="button" class="btn-danger-link" @click="files.{{ tab }} = null">Change file</button></div>
+        {% if tab == 'compress' %}
+        <fieldset class="flex flex-wrap gap-4 text-sm text-ink-fg">
+          <legend class="label">How small?</legend>
+          <label class="flex items-center gap-2"><input type="radio" class="checkbox" value="level" x-model="opts.mode"> Pick a level</label>
+          <label class="flex items-center gap-2"><input type="radio" class="checkbox" value="target" x-model="opts.mode"> Make it under a size</label>
+        </fieldset>
+        <div x-show="opts.mode === 'level'"><label class="label" for="cmp-level">Compression</label>
+          <select id="cmp-level" class="select" x-model="opts.level"><option value="low">Light — best quality</option><option value="medium">Balanced</option><option value="high">Strong — smaller file</option><option value="extreme">Extreme — smallest (pages become images)</option></select></div>
+        <div x-show="opts.mode === 'target'" x-cloak class="grid gap-4 sm:grid-cols-2">
+          <div><label class="label" for="cmp-target">Maximum size</label>
+            <div class="flex gap-2"><input id="cmp-target" type="number" min="10" step="10" class="input" x-model.number="opts.targetKB">
+              <select class="select !w-24" x-model="opts.targetUnit" aria-label="Unit"><option value="KB">KB</option><option value="MB">MB</option></select></div>
+            <div class="mt-2 flex flex-wrap gap-1.5">
+              <template x-for="q in [[100,'KB'],[200,'KB'],[500,'KB'],[1,'MB'],[2,'MB']]" :key="q.join('')"><button type="button" class="btn-ghost !px-2 !py-1 text-[11px]" @click="opts.targetKB = q[0]; opts.targetUnit = q[1]" x-text="q[0] + ' ' + q[1]"></button></template>
+            </div></div>
+          <div class="space-y-2 pt-6 text-sm text-ink-fg">
+            <label class="flex items-center gap-2"><input type="checkbox" class="checkbox" x-model="opts.allowPages"> Allow pages to become images if needed</label>
+            <label class="flex items-center gap-2"><input type="checkbox" class="checkbox" x-model="opts.grayscale"> Grayscale (black &amp; white)</label>
+          </div>
+        </div>
+        {% if edition == 'pro' %}
+        <label class="flex items-center gap-2 text-sm text-ink-fg"><input type="checkbox" class="checkbox" x-model="opts.useServer"> Use the server engine instead (uploads the file; keeps text, often better for text-heavy PDFs)</label>
+        {% endif %}
+        <p class="text-xs text-ink-muted">Photos inside the PDF are recompressed first, so text stays sharp and selectable. Scanned documents shrink the most.</p>
+        {% elif tab == 'protect' %}
+        <div><label class="label" for="prot-pw">Password</label>
+          <input id="prot-pw" type="password" class="input" x-model="opts.password" autocomplete="new-password" maxlength="127">
+          <label class="label mt-3" for="prot-pw2">Confirm password</label>
+          <input id="prot-pw2" type="password" class="input" x-model="opts.password2" autocomplete="new-password">
+          <p class="mt-2 text-xs text-ink-muted">Encrypted with AES-256 by open-source QPDF, on your device. Keep the password safe — it cannot be recovered.</p></div>
+        {% elif tab == 'unlock' %}
+        <div><label class="label" for="unl-pw">Current password</label>
+          <input id="unl-pw" type="password" class="input" x-model="opts.unlockPassword" autocomplete="current-password" maxlength="127">
+          <p class="mt-2 text-xs text-ink-muted">Only unlock PDFs you own or are allowed to change.</p></div>
+        {% endif %}
+        {{ ui.progress('busy', 'percent', 'status') }}
+        <button type="button" class="btn btn-block" :disabled="busy" @click="runFileTool('{{ tab }}')"><span x-text="busy ? (status || 'Working…') : '{{ cfg.button }}'"></span></button>
+        <div x-show="lastResult && lastResult.tab === '{{ tab }}'" x-cloak :class="lastResult && lastResult.warn ? 'notice-warn' : 'notice-ok'" x-text="lastResult && lastResult.text"></div>
+      </div>
+    </template>
+  </section>
+  {% endfor %}
+
+  {{ ui.howto(active_tool, landing, related_landings) }}
+</div>
+{% endblock %}
+

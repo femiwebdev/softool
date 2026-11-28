@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block content %}
+<article class="mx-auto max-w-4xl px-4 py-14 sm:px-6 lg:px-8">
+  <h1 class="mb-2 text-3xl font-black text-white">Terms of service</h1>
+  <p class="mb-10 text-sm text-ink-muted">Last updated: November 2026</p>
+  <div class="prose-dark">
+    <h2>1. The service</h2>
+    <p>{{ app_name }} is a free collection of file tools. No account or payment is needed.{% if edition == 'lite' %} The source code is released under the MIT licence.{% endif %}</p>
+
+    <h2>2. Acceptable use</h2>
+    <p>You agree not to use {{ app_name }} to:</p>
+    <ul>
+      <li>process content you have no right to process, including removing watermarks or logos from images or videos that belong to someone else, or unlocking PDFs you are not authorised to open;</li>
+      <li>create illegal, abusive or harmful content with the AI tools;</li>
+      <li>attack, overload, scrape or try to get around the limits of the service;</li>
+      <li>break any law that applies to you.</li>
+    </ul>
+
+    <h2>3. Your files</h2>
+    <p>You keep all rights to your files. How each tool handles them is described in the <a href="/privacy/">privacy policy</a>.</p>
+
+    {% if edition == 'pro' %}
+    <h2>4. Limits</h2>
+    <p>Server tools accept files up to {{ settings.max_upload_mb }} MB and are rate-limited per visitor so the service stays fair. Limits can change to protect the service.</p>
+
+    <h2>5. AI-generated content</h2>
+    <p>AI Studio runs open-source models on this site's own server. Results can be inaccurate or unexpected. You are responsible for how you use them.</p>
+    {% endif %}
+
+    <h2>6. No warranty</h2>
+    <p>The service is provided “as is”, without warranty of any kind. Keep a copy of important files before processing them.</p>
+
+    <h2>7. Liability</h2>
+    <p>To the extent permitted by law, the operators are not liable for indirect or consequential losses, including lost data, arising from use of the service.</p>
+
+    <h2>8. Changes</h2>
+    <p>These terms may change. The date above shows the latest version.</p>
+  </div>
+</article>
+{% endblock %}

@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+{% block content %}
+<article class="mx-auto max-w-4xl px-4 py-14 sm:px-6 lg:px-8">
+  <h1 class="mb-2 text-3xl font-black text-white">Privacy policy</h1>
+  <p class="mb-10 text-sm text-ink-muted">Last updated: November 2026</p>
+  <div class="prose-dark">
+    <h2>The short version</h2>
+    <ul>
+      <li>{% if edition == 'lite' %}Every tool{% else %}Most tools{% endif %} run <strong>in your browser</strong>. Those files never leave your device.</li>
+      {% if edition == 'pro' %}
+      <li>A few tools need <strong>our server</strong>. They are labelled “Uploaded to our server” before you choose a file.</li>
+      <li>Uploaded files are processed in a private temporary folder and <strong>deleted immediately</strong> after the result is sent back (background jobs are deleted after download, or after 15 minutes at most).</li>
+      {% endif %}
+      <li>We don't use accounts, advertising, tracking cookies or third-party AI services.</li>
+    </ul>
+
+    <h2>Where each tool processes your file</h2>
+    <table>
+      <thead><tr><th>Tool</th><th>Where</th></tr></thead>
+      <tbody>
+        {% for t in all_tools %}
+        <tr><td><a href="/tools/{{ t.slug }}/">{{ t.name }}</a></td><td>{{ ui.runs_badge(t.runs) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    {% if edition == 'lite' %}
+    <h2>What our host keeps</h2>
+    <p>This site is a set of static files served by a hosting provider, which keeps standard request logs (time, IP address, page). There is no server code that receives your files.</p>
+    {% else %}
+    <h2>What the server keeps</h2>
+    <p>The web server writes standard technical logs (time, IP address, requested page, status code) to keep the service secure and to enforce rate limits. File names and file contents are not logged. Rate-limit counters are kept in memory only and reset when the server restarts.</p>
+    {% endif %}
+
+    <h2>Third parties</h2>
+    <ul>
+      <li><strong>Exchange rates:</strong> the currency converter downloads public rate files from jsDelivr / Cloudflare Pages (the open-source exchange-api project). Only the currency code is requested.</li>
+      <li><strong>Libraries:</strong> all scripts, fonts and WebAssembly modules are served from this site. Nothing is loaded from third-party CDNs.</li>
+      {% if settings.analytics_script_url %}<li><strong>Analytics:</strong> this site uses self-hosted, open-source, cookie-less analytics that count page views without identifying you.</li>{% else %}<li><strong>Analytics:</strong> none.</li>{% endif %}
+    </ul>
+
+    <h2>Your choices</h2>
+    <p>Prefer nothing ever leaves your device? Use the tools labelled “Runs in your browser”, or run your own copy of the open-source code.</p>
+  </div>
+</article>
+{% endblock %}

@@ -1,0 +1,233 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+
+{% block scripts %}
+<script src="/static/js/pages/image.js?v={{ asset_version }}"></script>
+<script src="/static/js/image-tools-engine.js?v={{ asset_version }}"></script>
+{% endblock %}
+
+{% block content %}
+{% set T = {} %}{% for t in suite_tools %}{% set _ = T.update({t.tab: t}) %}{% endfor %}
+<div x-data="imageSuite('{{ active_tab }}')" {{ ui.preset_attr(landing) }} class="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
+  {{ ui.suite_header(suite, suite_tools, landing) }}
+
+  {# ── Compress (batch) ─────────────────────────────────── #}
+  <section x-show="activeTab === 'compress'" class="card" {% if active_tab != 'compress' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['compress']) }}
+    {{ ui.dropzone('cmpIn', 'addCompress', 'image/*', 'Choose images', 'One or many · JPG, PNG, WebP, GIF, BMP', true) }}
+    <template x-if="cmp.files.length">
+      <div class="mt-6 space-y-5">
+        <fieldset class="flex flex-wrap gap-4 text-sm text-ink-fg">
+          <legend class="label">How small?</legend>
+          <label class="flex items-center gap-2"><input type="radio" class="checkbox" value="target" x-model="cmp.mode"> Under a size (KB)</label>
+          <label class="flex items-center gap-2"><input type="radio" class="checkbox" value="quality" x-model="cmp.mode"> Choose quality</label>
+        </fieldset>
+        <div class="grid gap-4 md:grid-cols-3">
+          <div><label class="label" for="cmp-fmt">Output format</label>
+            <select id="cmp-fmt" class="select" x-model="cmp.format"><option value="jpeg">JPG</option><option value="webp">WebP (smallest)</option><option value="png" :disabled="cmp.mode === 'target'">PNG (lossless)</option></select></div>
+          <div x-show="cmp.mode === 'target'"><label class="label" for="cmp-kb">Maximum size (KB)</label>
+            <input id="cmp-kb" type="number" min="5" max="20000" class="input" x-model.number="cmp.targetKB">
+            <div class="mt-2 flex flex-wrap gap-1.5">
+              <template x-for="k in [10, 20, 50, 100, 200, 500]" :key="k"><button type="button" class="btn-ghost !px-2 !py-1 text-[11px]" @click="cmp.targetKB = k" x-text="k + ' KB'"></button></template>
+            </div></div>
+          <div x-show="cmp.mode === 'quality'"><label class="label">Quality (<span x-text="Math.round(cmp.quality * 100) + '%'"></span>)</label>
+            <input type="range" min="0.3" max="1" step="0.05" class="range" x-model.number="cmp.quality" :disabled="cmp.format === 'png'"></div>
+          <div x-show="cmp.mode === 'quality'"><label class="label" for="cmp-w">Max width (px)</label>
+            <input id="cmp-w" type="number" min="16" max="16384" class="input" x-model.number="cmp.maxWidth" placeholder="Keep original"></div>
+        </div>
+        <div class="space-y-1.5">
+          <template x-for="(f, i) in cmp.files" :key="i">
+            <div class="file-row">
+              <span class="truncate" x-text="f.name"></span>
+              <span class="flex items-center gap-3 whitespace-nowrap">
+                <span class="text-ink-muted" x-text="fmt(f.size)"></span>
+                <template x-if="cmp.results[i]"><span class="font-semibold text-emerald-300" x-text="'→ ' + fmt(cmp.results[i].blob.size) + ' (' + saving(f.size, cmp.results[i].blob.size) + ')'"></span></template>
+                <template x-if="cmp.results[i]"><button type="button" class="btn !px-3 !py-1 text-xs" @click="CoreRunner.downloadBlob(cmp.results[i].blob, cmp.results[i].name)">Download</button></template>
+                <button type="button" class="text-ink-muted hover:text-red-300" @click="cmp.files.splice(i, 1); cmp.results.splice(i, 1)" :aria-label="'Remove ' + f.name">✕</button>
+              </span>
+            </div>
+          </template>
+        </div>
+        {{ ui.progress('busy', 'percent', 'status') }}
+        <div class="flex flex-wrap gap-3">
+          <button type="button" class="btn flex-1" :disabled="busy" @click="runCompress()"><span x-text="busy ? 'Compressing…' : 'Compress ' + cmp.files.length + (cmp.files.length === 1 ? ' image' : ' images')"></span></button>
+          <button type="button" class="btn-success" x-show="cmp.results.filter(Boolean).length > 1" @click="CoreRunner.downloadZip(cmp.results.filter(Boolean), 'compressed-images.zip')">Download all (.zip)</button>
+        </div>
+      </div>
+    </template>
+  </section>
+
+  {# ── Format ───────────────────────────────────────────── #}
+  <section x-show="activeTab === 'format'" class="card" {% if active_tab != 'format' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['format']) }}
+    {{ ui.dropzone('fmtIn', 'addFormat', 'image/*', 'Choose images to convert', 'Multiple files are downloaded as a ZIP', true) }}
+    <template x-if="fmtState.files.length">
+      <div class="mt-6 space-y-4">
+        <p class="text-sm text-ink-muted" x-text="fmtState.files.length + ' file(s) selected'"></p>
+        <div><label class="label" for="fmt-target">Convert to</label>
+          <select id="fmt-target" class="select" x-model="fmtState.target"><option value="jpeg">JPG</option><option value="png">PNG</option><option value="webp">WebP</option></select></div>
+        <button type="button" class="btn btn-block" :disabled="busy" @click="runFormat()"><span x-text="busy ? 'Converting…' : 'Convert'"></span></button>
+      </div>
+    </template>
+  </section>
+
+  {# ── Resize & crop ────────────────────────────────────── #}
+  <section x-show="activeTab === 'resize'" class="card" {% if active_tab != 'resize' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['resize']) }}
+    <template x-if="!rs.file">{{ ui.dropzone('rsIn', 'pickResize', 'image/*', 'Choose an image', 'Resize by pixels or percent, crop to a ratio') }}</template>
+    <template x-if="rs.file">
+      <div class="space-y-5">
+        <div class="file-row"><span class="truncate" x-text="rs.file.name + ' · ' + rs.orig.width + '×' + rs.orig.height + ' px'"></span><button type="button" class="btn-danger-link" @click="rs.file = null">Change file</button></div>
+        <div class="grid gap-4 md:grid-cols-4">
+          <div><label class="label" for="rs-pct">Scale</label>
+            <select id="rs-pct" class="select" @change="setPercent($event.target.value)"><option value="">Custom</option><option value="25">25%</option><option value="50">50%</option><option value="75">75%</option><option value="150">150%</option><option value="200">200%</option></select></div>
+          <div><label class="label" for="rs-w">Width</label><input id="rs-w" type="number" min="1" max="16384" class="input" x-model.number="rs.width" @input="syncAspect('w')"></div>
+          <div><label class="label" for="rs-h">Height</label><input id="rs-h" type="number" min="1" max="16384" class="input" x-model.number="rs.height" @input="syncAspect('h')"></div>
+          <div><label class="label" for="rs-crop">Crop to ratio</label>
+            <select id="rs-crop" class="select" x-model="rs.crop" @change="syncAspect('w')"><option value="none">No crop</option><option value="1:1">1:1 square</option><option value="4:5">4:5 portrait</option><option value="4:3">4:3</option><option value="3:2">3:2</option><option value="16:9">16:9 wide</option><option value="9:16">9:16 story</option></select></div>
+        </div>
+        <div class="flex flex-wrap items-center gap-6 text-sm text-ink-fg">
+          <label class="flex items-center gap-2"><input type="checkbox" class="checkbox" x-model="rs.keep"> Keep proportions</label>
+          <label class="flex items-center gap-2">Format
+            <select class="select !w-auto !py-1.5" x-model="rs.format"><option value="png">PNG</option><option value="jpeg">JPG</option><option value="webp">WebP</option></select></label>
+        </div>
+        <button type="button" class="btn btn-block" :disabled="busy" @click="runResize()"><span x-text="busy ? 'Resizing…' : 'Resize & download'"></span></button>
+      </div>
+    </template>
+  </section>
+
+  {# ── HEIC ─────────────────────────────────────────────── #}
+  <section x-show="activeTab === 'heic'" class="card" {% if active_tab != 'heic' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['heic']) }}
+    {{ ui.dropzone('heicIn', 'addHeic', '.heic,.heif,image/heic,image/heif', 'Choose HEIC / HEIF photos', 'From iPhone or iPad · converted on your device', true) }}
+    <template x-if="heic.files.length">
+      <div class="mt-6 space-y-4">
+        <p class="text-sm text-ink-muted" x-text="heic.files.length + ' photo(s) selected'"></p>
+        <div><label class="label" for="heic-to">Convert to</label>
+          <select id="heic-to" class="select" x-model="heic.to"><option value="jpeg">JPG</option><option value="png">PNG</option></select></div>
+        {{ ui.progress('busy', 'percent', 'status') }}
+        <button type="button" class="btn btn-block" :disabled="busy" @click="runHeic()"><span x-text="busy ? 'Converting…' : 'Convert'"></span></button>
+      </div>
+    </template>
+  </section>
+
+  {# ── Object / watermark remover ───────────────────────── #}
+  <section x-show="activeTab === 'watermark'" class="card" {% if active_tab != 'watermark' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['watermark']) }}
+    <p class="notice-warn mb-6">Only edit images you own or have permission to change. Removing someone else's watermark can break copyright law.</p>
+    <template x-if="!wm.loaded">{{ ui.dropzone('wmIn', 'pickWatermark', 'image/*', 'Choose a photo', 'Then drag a box over the area to clean') }}</template>
+    <div x-show="wm.loaded" x-cloak class="space-y-4">
+      <div class="relative flex justify-center overflow-auto rounded-xl border border-ink-line bg-black/40 p-2">
+        <div class="relative inline-block">
+          <canvas x-ref="wmCanvas" class="block max-h-[520px] max-w-full touch-none cursor-crosshair"
+                  @pointerdown="wmStart($event)" @pointermove="wmMove($event)" @pointerup="wmEnd($event)"></canvas>
+          <div x-show="wm.box" class="pointer-events-none absolute border-2 border-dashed border-brand-glow bg-brand-violet/20" :style="wmBoxStyle()"></div>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="mr-auto text-xs text-ink-muted" x-text="wm.box ? 'Area selected — click Erase.' : 'Drag a box over the mark. You can repeat for several areas.'"></span>
+        <button type="button" class="btn-ghost" @click="wmUndo()" :disabled="!wm.history.length">Undo</button>
+        <button type="button" class="btn-ghost" @click="wm.loaded = false; wm.history = []; wm.box = null">New photo</button>
+        <button type="button" class="btn" :disabled="!wm.box" @click="wmErase()">Erase area</button>
+        <button type="button" class="btn-success" :disabled="!wm.history.length" @click="wmDownload()">Download</button>
+      </div>
+    </div>
+  </section>
+
+  {# ── Background remover ───────────────────────────────── #}
+  <section x-show="activeTab === 'bg'" class="card" {% if active_tab != 'bg' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['bg']) }}
+    <template x-if="!bg.file">{{ ui.dropzone('bgIn', 'pickBg', 'image/png,image/jpeg,image/webp', 'Choose a photo', 'JPG, PNG or WebP · works best with one clear subject') }}</template>
+    <template x-if="bg.file">
+      <div class="space-y-4">
+        <div class="grid gap-4 md:grid-cols-2">
+          <figure class="overflow-hidden rounded-xl border border-ink-line bg-ink-surface">
+            <figcaption class="px-3 pt-3 text-xs font-semibold text-ink-muted">Original</figcaption>
+            <img :src="bg.preview" alt="Original image" class="max-h-72 w-full object-contain p-3">
+          </figure>
+          <figure class="bg-checkered overflow-hidden rounded-xl border border-ink-line">
+            <figcaption class="px-3 pt-3 text-xs font-semibold text-ink-muted">Result</figcaption>
+            <template x-if="bg.resultUrl"><img :src="bg.resultUrl" alt="Image with background removed" class="max-h-72 w-full object-contain p-3"></template>
+            <template x-if="!bg.resultUrl"><div class="flex h-56 items-center justify-center px-4 text-center text-xs text-ink-muted" x-text="busy ? status : 'The result will appear here'"></div></template>
+          </figure>
+        </div>
+        {% if edition == 'pro' %}
+        <label class="flex items-center gap-2 text-sm text-ink-fg"><input type="checkbox" class="checkbox" x-model="bg.useServer"> Higher quality on the server (uploads the photo; larger AI model)</label>
+        {% endif %}
+        {{ ui.progress('busy', 'percent', 'status') }}
+        <div class="flex flex-wrap gap-3">
+          <button type="button" class="btn flex-1" :disabled="busy" @click="runBg()"><span x-text="busy ? 'Working…' : 'Remove background'"></span></button>
+          <button type="button" class="btn-success" x-show="bg.result" @click="CoreRunner.downloadBlob(bg.result, CoreRunner.baseName(bg.file.name) + '_no_bg.png')">Transparent PNG</button>
+          <button type="button" class="btn-ghost" x-show="bg.result" @click="downloadWhite()">White background JPG</button>
+          <button type="button" class="btn-ghost" @click="resetBg()">New photo</button>
+        </div>
+        <p class="text-xs text-ink-muted">The first time, the open-source model (about 20 MB) downloads once and is then cached on your device.</p>
+      </div>
+    </template>
+  </section>
+
+  {# ── Passport photo ───────────────────────────────────── #}
+  {% if 'passport' in T %}
+  <section x-show="activeTab === 'passport'" class="card" {% if active_tab != 'passport' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['passport']) }}
+    <p class="notice-info mb-6 text-xs">Requirements change: check the official portal (JAMB, WAEC, NYSC, embassy…) for the exact size, KB limit and background before you upload.</p>
+    <template x-if="!pp.file">{{ ui.dropzone('ppIn', 'pickPassport', 'image/*', 'Choose a clear, front-facing photo', 'Good light, plain expression, no hat or dark glasses') }}</template>
+    <template x-if="pp.file">
+      <div class="grid gap-6 md:grid-cols-[1fr_auto]">
+        <div class="space-y-4">
+          <div><label class="label" for="pp-spec">Photo size</label>
+            <select id="pp-spec" class="select" x-model="pp.spec" @change="previewPassport()">
+              <template x-for="(v, k) in specs" :key="k"><option :value="k" x-text="v.label" :selected="k === pp.spec"></option></template>
+            </select></div>
+          <label class="flex items-center gap-2 text-sm text-ink-fg"><input type="checkbox" class="checkbox" x-model="pp.white" @change="previewPassport()"> Make the background white</label>
+          <div><label class="label">Zoom (<span x-text="pp.zoom.toFixed(1) + '×'"></span>)</label>
+            <input type="range" min="1" max="3" step="0.05" class="range" x-model.number="pp.zoom" @change="previewPassport()"></div>
+          <div class="grid grid-cols-2 gap-4">
+            <div><label class="label">Left / right</label><input type="range" min="-1" max="1" step="0.02" class="range" x-model.number="pp.x" @change="previewPassport()"></div>
+            <div><label class="label">Up / down</label><input type="range" min="-1" max="1" step="0.02" class="range" x-model.number="pp.y" @change="previewPassport()"></div>
+          </div>
+          <div><label class="label" for="pp-kb">Maximum file size (KB, optional)</label>
+            <input id="pp-kb" type="number" min="5" max="5000" class="input" x-model.number="pp.targetKB" placeholder="e.g. the limit your portal shows"></div>
+          {{ ui.progress('busy', 'percent', 'status') }}
+          <div class="flex flex-wrap gap-3">
+            <button type="button" class="btn" :disabled="busy || !pp.blob" @click="downloadPassport()">Download photo</button>
+            <button type="button" class="btn-ghost" :disabled="busy || !pp.blob" @click="downloadSheet()">Download 4×6 print sheet</button>
+            <button type="button" class="btn-ghost" @click="resetPassport()">New photo</button>
+          </div>
+          <p class="text-xs text-ink-muted" x-show="pp.blob" x-text="pp.info"></p>
+        </div>
+        <figure class="flex flex-col items-center gap-2">
+          <div class="flex h-72 w-56 items-center justify-center rounded-xl border border-ink-line bg-white p-2">
+            <template x-if="pp.url"><img :src="pp.url" alt="Passport photo preview" class="max-h-full max-w-full"></template>
+            <template x-if="!pp.url"><span class="px-4 text-center text-xs text-gray-500" x-text="busy ? status : 'Preview'"></span></template>
+          </div>
+          <figcaption class="text-xs text-ink-muted">Preview</figcaption>
+        </figure>
+      </div>
+    </template>
+  </section>
+  {% endif %}
+
+  {# ── Upscale ──────────────────────────────────────────── #}
+  {% if 'upscale' in T %}
+  <section x-show="activeTab === 'upscale'" class="card" {% if active_tab != 'upscale' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['upscale']) }}
+    <template x-if="!up.file">{{ ui.dropzone('upIn', 'pickUpscale', 'image/*', 'Choose an image', 'JPG, PNG or WebP') }}</template>
+    <template x-if="up.file">
+      <div class="space-y-5">
+        <div class="file-row"><span class="truncate" x-text="up.file.name"></span><button type="button" class="btn-danger-link" @click="up.file = null">Change file</button></div>
+        <fieldset class="flex gap-4 text-sm text-ink-fg"><legend class="label">Enlarge</legend>
+          <label class="flex items-center gap-2"><input type="radio" class="checkbox" :value="2" x-model.number="up.factor"> 2×</label>
+          <label class="flex items-center gap-2"><input type="radio" class="checkbox" :value="4" x-model.number="up.factor"> 4×</label>
+        </fieldset>
+        <button type="button" class="btn btn-block" :disabled="busy" @click="runUpscale()"><span x-text="busy ? 'Enlarging…' : 'Upscale & download'"></span></button>
+        <p class="text-xs text-ink-muted">Classic high-quality enlargement with sharpening.{% if edition == 'pro' %} For AI (Real-ESRGAN) upscaling, use <a class="text-brand-glow hover:underline" href="/tools/ai-upscaler/">AI upscaler</a>.{% endif %}</p>
+      </div>
+    </template>
+  </section>
+  {% endif %}
+
+  {{ ui.howto(active_tool, landing, related_landings) }}
+</div>
+{% endblock %}
+

@@ -1,0 +1,122 @@
+{# Shared UI building blocks. Import with: {% import "_macros.html" as ui %} #}
+
+{% macro runs_badge(runs) -%}
+<span class="badge-{{ runs }}" title="{{ runs_labels[runs].long }}">
+  {%- if runs == 'browser' %}🛡️{% elif runs == 'server' %}☁️{% else %}⚖️{% endif %} {{ runs_labels[runs].short -}}
+</span>
+{%- endmacro %}
+
+{# Page heading + tab bar. On SEO landing pages the heading and intro come from the landing. #}
+{% macro suite_header(suite, suite_tools, landing=none) -%}
+<div class="mb-8">
+  <nav class="mb-3 text-xs text-ink-muted" aria-label="Breadcrumb">
+    <a href="/" class="hover:text-white">Home</a> <span aria-hidden="true">/</span>
+    {% if landing %}<a href="{{ suite.path }}" class="hover:text-white">{{ suite.name }}</a> <span aria-hidden="true">/</span>
+    <span class="text-ink-fg">{{ landing.h1 }}</span>
+    {% else %}<span class="text-ink-fg">{{ suite.name }}</span>{% endif %}
+  </nav>
+  <h1 class="text-3xl font-black tracking-tight text-white sm:text-4xl">{{ landing.h1 if landing else suite.name }}</h1>
+  <p class="mt-2 max-w-2xl text-sm text-ink-muted">{{ landing.intro if landing else suite.blurb }}</p>
+</div>
+<div class="mb-8 flex flex-wrap gap-2 border-b border-ink-line pb-5" role="tablist">
+  {% for t in suite_tools %}
+  <a href="/tools/{{ t.slug }}/" role="tab"
+     @click.prevent="go('{{ t.tab }}', '{{ t.slug }}', '{{ t.name }}')"
+     :aria-selected="activeTab === '{{ t.tab }}'"
+     :class="activeTab === '{{ t.tab }}' ? 'tab tab-active' : 'tab'"
+     class="tab">
+    <span aria-hidden="true">{{ t.icon }}</span>{{ t.name }}
+  </a>
+  {% endfor %}
+</div>
+{%- endmacro %}
+
+{% macro panel_header(tool) -%}
+<div class="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+  <div>
+    <h2 class="text-xl font-bold text-white">{{ tool.icon }} {{ tool.name }}</h2>
+    <p class="mt-1 text-sm text-ink-muted">{{ tool.summary }}</p>
+  </div>
+  <div class="flex flex-col items-start gap-1.5 sm:items-end">
+    {{ runs_badge(tool.runs) }}
+    {% if tool.runs != 'server' %}
+    <span x-data="uploadMeter()" class="text-[11px] text-ink-muted" x-text="label" title="Counts every byte this page sends to our server."></span>
+    {% endif %}
+  </div>
+</div>
+{% if tool.runs != 'browser' %}
+<p class="mb-6 text-xs text-ink-muted">{{ runs_labels[tool.runs].long }} <a href="/privacy/" class="text-brand-glow hover:underline">Privacy details</a></p>
+{% endif %}
+{%- endmacro %}
+
+{% macro dropzone(ref, handler, accept, title, hint, multiple=false, arg=none) -%}
+{%- set call = handler ~ '(' ~ ("'" ~ arg ~ "', " if arg else '') -%}
+<div class="dropzone" tabindex="0" role="button"
+     x-data="{ over: false }"
+     :class="over && 'is-dragging'"
+     @click="$refs.{{ ref }}.click()"
+     @keydown.enter.prevent="$refs.{{ ref }}.click()"
+     @keydown.space.prevent="$refs.{{ ref }}.click()"
+     @dragover.prevent="over = true" @dragleave.prevent="over = false"
+     @drop.prevent="over = false; {{ call }}$event.dataTransfer.files)">
+  <input type="file" class="hidden" x-ref="{{ ref }}" accept="{{ accept }}" {% if multiple %}multiple{% endif %}
+         @change="{{ call }}$event.target.files); $event.target.value = ''">
+  <svg class="h-9 w-9 text-brand-violet" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M7 16a4 4 0 01-.88-7.903A5 5 0 0115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+  <p class="text-sm font-semibold text-white">{{ title }}</p>
+  <p class="text-xs text-ink-muted">{{ hint }}</p>
+</div>
+{%- endmacro %}
+
+{% macro progress(busy, percent, status) -%}
+<div x-show="{{ busy }}" x-cloak class="space-y-2" aria-live="polite">
+  <div class="flex justify-between text-xs font-semibold text-brand-glow">
+    <span x-text="{{ status }}"></span><span x-text="Math.round({{ percent }}) + '%'"></span>
+  </div>
+  <div class="progress"><div :style="'width:' + Math.round({{ percent }}) + '%'"></div></div>
+</div>
+{%- endmacro %}
+
+{# How-to, privacy, tips, FAQs and related tasks — the helpful text Google ranks. #}
+{% macro howto(tool, landing=none, related=[]) -%}
+{% if tool %}
+<section class="mt-12 grid gap-6 md:grid-cols-2" aria-labelledby="howto-title" x-show="activeTab === '{{ tool.tab }}'">
+  <div class="card">
+    <h2 id="howto-title" class="mb-4 text-lg font-bold text-white">How to {{ (landing.h1[0]|lower ~ landing.h1[1:]) if landing else 'use ' ~ tool.name }}</h2>
+    <ol class="space-y-3 text-sm text-ink-muted">
+      {% for step in tool.steps %}
+      <li class="flex gap-3"><span class="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-brand-purple/20 text-xs font-bold text-brand-glow">{{ loop.index }}</span><span>{{ step }}</span></li>
+      {% endfor %}
+    </ol>
+    {% if landing and landing.tips %}
+    <h3 class="mb-2 mt-6 text-sm font-bold text-white">Tips</h3>
+    <ul class="list-disc space-y-1.5 pl-5 text-sm text-ink-muted">{% for tip in landing.tips %}<li>{{ tip }}</li>{% endfor %}</ul>
+    {% endif %}
+  </div>
+  <div class="card">
+    <h2 class="mb-4 text-lg font-bold text-white">Where is my file processed?</h2>
+    <div class="mb-3">{{ runs_badge(tool.runs) }}</div>
+    <p class="text-sm text-ink-muted">{{ runs_labels[tool.runs].long }}</p>
+    <p class="mt-3 text-sm text-ink-muted">{{ tool.description }}</p>
+  </div>
+  {% if landing and landing.faqs %}
+  <div class="card md:col-span-2">
+    <h2 class="mb-4 text-lg font-bold text-white">Questions</h2>
+    <dl class="space-y-4">
+      {% for q, a in landing.faqs %}<div><dt class="text-sm font-semibold text-white">{{ q }}</dt><dd class="mt-1 text-sm text-ink-muted">{{ a }}</dd></div>{% endfor %}
+    </dl>
+  </div>
+  {% endif %}
+  {% if related %}
+  <nav class="card md:col-span-2" aria-label="Related tasks">
+    <h2 class="mb-3 text-sm font-bold text-white">Popular sizes and tasks</h2>
+    <ul class="flex flex-wrap gap-2">{% for r in related %}<li><a href="/{{ r.slug }}/" class="btn-ghost !py-1.5 text-xs">{{ r.h1 }}</a></li>{% endfor %}</ul>
+  </nav>
+  {% endif %}
+</section>
+{% endif %}
+{%- endmacro %}
+
+{# Root attributes for a suite component: preset values from a landing page. #}
+{% macro preset_attr(landing) -%}
+data-preset='{{ (landing.preset if landing else {}) | tojson }}'
+{%- endmacro %}

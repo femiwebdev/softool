@@ -1,0 +1,7 @@
+[build]
+  command = "pip install -r requirements.txt && npm ci && npm run build && python scripts/build_lite.py --site-url ${SITE_URL:-$URL}"
+  publish = "dist/lite"
+
+[build.environment]
+  PYTHON_VERSION = "3.12"
+  NODE_VERSION = "22"

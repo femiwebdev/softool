@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block content %}
+<article class="mx-auto max-w-4xl px-4 py-14 sm:px-6 lg:px-8">
+  <h1 class="mb-2 text-3xl font-black text-white">Open-source licences</h1>
+  <p class="mb-10 text-sm text-ink-muted">{{ app_name }} is built on open-source software{% if edition == 'lite' %} and is itself MIT-licensed{% endif %}. No closed or paid APIs are used.</p>
+  <div class="prose-dark">
+    {% set browser = [
+      ("Alpine.js", "MIT", "https://github.com/alpinejs/alpine", "Page interactivity"),
+      ("pdf-lib", "MIT", "https://github.com/Hopding/pdf-lib", "Merge, split, organise, sign PDFs"),
+      ("pdf.js (pdfjs-dist)", "Apache-2.0", "https://github.com/mozilla/pdf.js", "PDF rendering and text extraction"),
+      ("ffmpeg.wasm (@ffmpeg/ffmpeg, @ffmpeg/core)", "MIT wrapper; bundles FFmpeg (LGPL/GPL components)", "https://github.com/ffmpegwasm/ffmpeg.wasm", "In-browser video & audio"),
+      ("JSZip", "MIT (or GPL-3.0)", "https://github.com/Stuk/jszip", "ZIP create & extract"),
+      ("heic2any", "MIT; bundles libheif (LGPL-3.0)", "https://github.com/alexcorvi/heic2any", "HEIC to JPG/PNG"),
+      ("qrcode-generator", "MIT", "https://github.com/kazuhikoarase/qrcode-generator", "QR codes"),
+      ("QPDF (qpdf-wasm build)", "Apache-2.0 (QPDF) / ISC (build)", "https://github.com/neslinesli93/qpdf-wasm", "Protect, unlock and repair PDFs in the browser"),
+      ("ONNX Runtime Web", "MIT", "https://github.com/microsoft/onnxruntime", "Runs the background-removal model in the browser"),
+      ("U²-Net (small) model", "Apache-2.0", "https://github.com/xuebinqin/U-2-Net", "Background removal and white passport backgrounds"),
+      ("Tailwind CSS (build only)", "MIT", "https://github.com/tailwindlabs/tailwindcss", "Styling"),
+    ] %}
+    {% set server = [
+      ("FastAPI / Starlette", "MIT / BSD-3-Clause", "https://github.com/fastapi/fastapi", "Web framework"),
+      ("Jinja2", "BSD-3-Clause", "https://github.com/pallets/jinja", "Templates"),
+      ("pikepdf / QPDF", "MPL-2.0 / Apache-2.0", "https://github.com/pikepdf/pikepdf", "Compress, protect, unlock, repair PDFs"),
+      ("Pillow", "MIT-CMU (HPND)", "https://github.com/python-pillow/Pillow", "Image handling and classic upscaling"),
+      ("rembg + U²-Net", "MIT / Apache-2.0", "https://github.com/danielgatis/rembg", "Background removal"),
+      ("LibreOffice", "MPL-2.0", "https://www.libreoffice.org/", "Office to PDF"),
+      ("FFmpeg", "LGPL-2.1+ / GPL-2.0+", "https://ffmpeg.org/", "Server video logo removal"),
+      ("Stable Diffusion via AUTOMATIC1111-compatible server (optional)", "AGPL-3.0 (server) / model licences vary", "https://github.com/AUTOMATIC1111/stable-diffusion-webui", "AI image generation & Real-ESRGAN upscaling"),
+    ] %}
+    {% for title, rows in ([("Runs in your browser", browser)] if edition == 'lite' else [("Runs in your browser", browser), ("Runs on the server", server)]) %}
+    <h2>{{ title }}</h2>
+    <table>
+      <thead><tr><th>Project</th><th>Licence</th><th>Used for</th></tr></thead>
+      <tbody>{% for name, lic, url, use in rows %}<tr><td><a href="{{ url }}" rel="noopener" target="_blank">{{ name }}</a></td><td>{{ lic }}</td><td>{{ use }}</td></tr>{% endfor %}</tbody>
+    </table>
+    {% endfor %}
+    <h2>Verifying the browser libraries</h2>
+    <p>Exact versions are pinned in <code>package-lock.json</code> with npm integrity hashes. The served files and their SHA-384 hashes are listed in <a href="/static/vendor/manifest.json">/static/vendor/manifest.json</a>, and their licence texts are in <code>/static/vendor/licenses/</code>.</p>
+    {% if edition == 'pro' %}<p>The optional AI server, FFmpeg and LibreOffice run as separate programs; they are not linked into {{ app_name }}'s own code.</p>{% endif %}
+  </div>
+</article>
+{% endblock %}

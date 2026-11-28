@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="mx-auto max-w-2xl px-4 py-24 text-center">
+  <p class="mb-4 text-6xl font-black gradient-text">404</p>
+  <h1 class="mb-3 text-2xl font-bold text-white">That page doesn't exist</h1>
+  <p class="mb-8 text-ink-muted">The tool may have moved. Try one of these:</p>
+  <div class="flex flex-wrap justify-center gap-2">
+    {% for s in suites.values() %}<a href="{{ s.path }}" class="btn-ghost">{{ s.name }}</a>{% endfor %}
+  </div>
+</section>
+{% endblock %}

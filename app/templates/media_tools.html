@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% import "_macros.html" as ui %}
+
+{% block scripts %}
+<script src="/static/js/pages/media.js?v={{ asset_version }}"></script>
+<script src="/static/js/media-tools-engine.js?v={{ asset_version }}"></script>
+{% endblock %}
+
+{% block content %}
+{% set T = {} %}{% for t in suite_tools %}{% set _ = T.update({t.tab: t}) %}{% endfor %}
+<div x-data="mediaSuite('{{ active_tab }}')" {{ ui.preset_attr(landing) }} class="mx-auto max-w-6xl px-4 py-10 sm:px-6 lg:px-8">
+  {{ ui.suite_header(suite, suite_tools, landing) }}
+
+  <div x-show="!engineOk && (activeTab === 'media-convert' || activeTab === 'video-watermark')" x-cloak class="notice-warn mb-6">
+    Your browser can't run the in-browser video engine on this page. Use a recent Chrome, Edge or Firefox{% if edition == 'pro' %}, or choose server mode for logo removal{% endif %}.
+  </div>
+
+  {# ── Converter ────────────────────────────────────────── #}
+  <section x-show="activeTab === 'media-convert'" class="card" {% if active_tab != 'media-convert' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['media-convert']) }}
+    <template x-if="!conv.file">{{ ui.dropzone('convIn', 'pickConvert', 'video/*,audio/*', 'Choose a video or audio file', 'Large files need plenty of memory; under 500 MB works best') }}</template>
+    <template x-if="conv.file">
+      <div class="space-y-5">
+        <div class="file-row"><span class="truncate" x-text="conv.file.name + ' · ' + fmt(conv.file.size)"></span><button type="button" class="btn-danger-link" @click="conv.file = null" :disabled="busy">Change file</button></div>
+        <div><label class="label" for="conv-to">Convert to</label>
+          <select id="conv-to" class="select" x-model="conv.target">
+            <optgroup label="Video"><option value="mp4">MP4 (H.264)</option><option value="webm">WebM (VP8)</option><option value="mov">MOV</option><option value="mkv">MKV</option><option value="gif">Animated GIF</option></optgroup>
+            <optgroup label="Audio only"><option value="mp3">MP3</option><option value="m4a">M4A (AAC)</option><option value="aac">AAC</option><option value="wav">WAV</option><option value="ogg">OGG Vorbis</option><option value="flac">FLAC</option></optgroup>
+          </select></div>
+        {{ ui.progress('busy', 'percent', 'status') }}
+        <button type="button" class="btn btn-block" :disabled="busy || !engineOk" @click="runConvert()"><span x-text="busy ? 'Converting…' : 'Convert & download'"></span></button>
+      </div>
+    </template>
+  </section>
+
+  {# ── Video logo remover ───────────────────────────────── #}
+  <section x-show="activeTab === 'video-watermark'" class="card" {% if active_tab != 'video-watermark' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['video-watermark']) }}
+    <p class="notice-warn mb-6">Only process videos you own or have permission to edit. This blurs a fixed logo; it cannot remove moving text.</p>
+    <template x-if="!vw.file">{{ ui.dropzone('vwIn', 'pickVideo', 'video/*', 'Choose a video', 'MP4, MOV, WebM, MKV or AVI') }}</template>
+    <div x-show="vw.file" x-cloak class="space-y-5">
+      <video x-ref="vwVideo" class="hidden" muted playsinline preload="auto" @loadeddata="grabFrame()" @seeked="grabFrame()"></video>
+      <div class="flex justify-center overflow-auto rounded-xl border border-ink-line bg-black/40 p-2">
+        <div class="relative inline-block">
+          <canvas x-ref="vwCanvas" class="block max-h-[420px] max-w-full touch-none cursor-crosshair"
+                  @pointerdown="vwStart($event)" @pointermove="vwMove($event)" @pointerup="vw.start = null"></canvas>
+          <div x-show="vw.box" class="pointer-events-none absolute border-2 border-dashed border-brand-glow bg-brand-violet/20" :style="boxStyle()"></div>
+        </div>
+      </div>
+      <div class="grid gap-4 md:grid-cols-2">
+        <div><label class="label">Preview frame (<span x-text="vw.time.toFixed(1) + ' s'"></span>)</label>
+          <input type="range" min="0" :max="vw.duration || 0" step="0.1" class="range" x-model.number="vw.time" @change="$refs.vwVideo.currentTime = vw.time"></div>
+        <fieldset><legend class="label">Process</legend>
+          <div class="flex flex-wrap gap-4 text-sm text-ink-fg">
+            <label class="flex items-center gap-2"><input type="radio" class="checkbox" value="browser" x-model="vw.mode" :disabled="!engineOk"> In my browser (private)</label>
+            {% if edition == 'pro' %}<label class="flex items-center gap-2"><input type="radio" class="checkbox" value="server" x-model="vw.mode"> On the server (faster, uploads)</label>{% endif %}
+          </div></fieldset>
+      </div>
+      <p class="text-xs text-ink-muted" x-text="vw.box ? `Logo box: ${Math.round(vw.box.x)}, ${Math.round(vw.box.y)} — ${Math.round(vw.box.width)}×${Math.round(vw.box.height)} px` : 'Drag a box over the logo on the preview.'"></p>
+      {{ ui.progress('busy', 'percent', 'status') }}
+      <div class="flex flex-wrap gap-3">
+        <button type="button" class="btn flex-1" :disabled="busy || !vw.box" @click="runDelogo()"><span x-text="busy ? 'Working…' : 'Remove logo & download'"></span></button>
+        <button type="button" class="btn-ghost" @click="resetVideo()" :disabled="busy">New video</button>
+      </div>
+    </div>
+  </section>
+
+  {# ── ZIP ──────────────────────────────────────────────── #}
+  <section x-show="activeTab === 'archive'" class="card" {% if active_tab != 'archive' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['archive']) }}
+    <div class="grid gap-6 md:grid-cols-2">
+      <div class="space-y-4">
+        <h3 class="text-sm font-bold text-white">Create a ZIP</h3>
+        {{ ui.dropzone('zipIn', 'addZip', '', 'Choose files', 'Any type, any number', true) }}
+        <template x-if="zip.files.length">
+          <div class="space-y-3">
+            <p class="text-xs text-ink-muted" x-text="zip.files.length + ' files · ' + fmt(zip.files.reduce((a, f) => a + f.size, 0))"></p>
+            <input class="input" x-model="zip.name" aria-label="ZIP file name">
+            <div class="flex gap-3">
+              <button type="button" class="btn flex-1" :disabled="busy" @click="runZip()"><span x-text="busy ? 'Zipping…' : 'Create ZIP'"></span></button>
+              <button type="button" class="btn-ghost" @click="zip.files = []">Clear</button>
+            </div>
+          </div>
+        </template>
+      </div>
+      <div class="space-y-4">
+        <h3 class="text-sm font-bold text-white">Extract a ZIP</h3>
+        {{ ui.dropzone('unzipIn', 'runUnzip', '.zip,application/zip', 'Choose a .zip file', 'Contents stay on your device') }}
+        <template x-if="unzip.entries.length">
+          <div class="space-y-2">
+            <div class="flex items-center justify-between text-xs text-ink-muted"><span x-text="unzip.entries.length + ' files'"></span>
+              <button type="button" class="btn-ghost !py-1 text-xs" @click="downloadAllUnzipped()">Download all</button></div>
+            <div class="max-h-64 space-y-1.5 overflow-y-auto">
+              <template x-for="(e, i) in unzip.entries" :key="i">
+                <div class="file-row"><span class="truncate" x-text="e.name"></span>
+                  <span class="flex items-center gap-3"><span class="text-ink-muted" x-text="fmt(e.size)"></span>
+                  <button type="button" class="btn !px-3 !py-1 text-xs" @click="CoreRunner.downloadBlob(e.blob, e.name.split('/').pop())">Save</button></span></div>
+              </template>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+  </section>
+
+  {# ── Tone generator ───────────────────────────────────── #}
+  <section x-show="activeTab === 'tone'" class="card" {% if active_tab != 'tone' %}x-cloak{% endif %}>
+    {{ ui.panel_header(T['tone']) }}
+    <div class="grid gap-4 md:grid-cols-4">
+      <div><label class="label" for="tone-f">Frequency (Hz)</label><input id="tone-f" type="number" min="20" max="20000" class="input" x-model.number="tone.frequency"></div>
+      <div><label class="label" for="tone-w">Waveform</label>
+        <select id="tone-w" class="select" x-model="tone.wave"><option value="sine">Sine (pure)</option><option value="square">Square</option><option value="sawtooth">Sawtooth</option><option value="triangle">Triangle</option></select></div>
+      <div><label class="label" for="tone-d">Length (s)</label><input id="tone-d" type="number" min="0.1" max="30" step="0.1" class="input" x-model.number="tone.duration"></div>
+      <div><label class="label">Volume (<span x-text="Math.round(tone.volume * 100) + '%'"></span>)</label><input type="range" min="0.05" max="1" step="0.05" class="range" x-model.number="tone.volume"></div>
+    </div>
+    <div class="mt-4 flex flex-wrap gap-2 text-xs">
+      <template x-for="p in tonePresets" :key="p.label"><button type="button" class="btn-ghost !py-1 text-xs" @click="tone.frequency = p.f" x-text="p.label"></button></template>
+    </div>
+    <p class="notice-warn mt-4 text-xs">Start with a low volume, especially with headphones.</p>
+    <div class="mt-6 flex flex-wrap gap-3">
+      <button type="button" class="btn" @click="playTone()">▶ Play</button>
+      <button type="button" class="btn-success" @click="downloadTone()">Download WAV</button>
+    </div>
+  </section>
+
+  {{ ui.howto(active_tool, landing, related_landings) }}
+</div>
+{% endblock %}
+
