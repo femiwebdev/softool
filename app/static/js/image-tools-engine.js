@@ -264,7 +264,7 @@
       ort.env.wasm.numThreads = window.crossOriginIsolated ? Math.min(4, navigator.hardwareConcurrency || 2) : 1;
       if (!this._bgSession) {
         onStatus && onStatus('Loading the open-source model (about 20 MB, cached after the first time)…');
-        this._bgSession = await ort.InferenceSession.create(CR().VENDOR + 'models/u2netp.onnx', { executionProviders: ['wasm'] });
+        this._bgSession = await ort.InferenceSession.create(`${CR().VENDOR}models/u2netp.onnx?v=${CR().version()}`, { executionProviders: ['wasm'] });
       }
       onStatus && onStatus('Finding the subject…');
       const bmp = await decode(file);

@@ -54,6 +54,12 @@ class Settings:
     # Upload limits (server-side tools only; browser tools never upload).
     max_upload_mb: int = _int("MAX_UPLOAD_MB", 500)
 
+    # Disk protection: total space queued background jobs may use, and the free space
+    # always kept on the temp disk. Uploads are refused (503) rather than filling the disk.
+    max_job_storage_mb: int = _int("MAX_JOB_STORAGE_MB", 2048)
+    min_free_disk_mb: int = _int("MIN_FREE_DISK_MB", 512)
+    max_jobs_per_client: int = _int("MAX_JOBS_PER_CLIENT", 2)
+
     # Concurrency limit for heavy server work (LibreOffice, FFmpeg, rembg, PDF compression).
     max_heavy_jobs: int = _int("MAX_HEAVY_JOBS", 2)
     heavy_job_wait_seconds: int = _int("HEAVY_JOB_WAIT_SECONDS", 60)

@@ -142,7 +142,11 @@
       const headers = [...new Set(arr.flatMap((o) => (o && typeof o === 'object' ? Object.keys(o) : [])))];
       const esc = (v) => {
         if (v === null || v === undefined) return '';
-        const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+        let s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+        // Stop spreadsheet formula injection (e.g. =HYPERLINK(...)): text starting with
+        // = + - @ tab or CR gets a leading ' so Excel/Sheets show it as plain text.
+        // Real numbers such as -5 or +2.5 are left alone.
+        if (typeof v !== 'number' && /^[=+\-@\t\r]/.test(s) && !/^[+-]?\d+(\.\d+)?$/.test(s)) s = `'${s}`;
         return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
       };
       return [headers.map(esc).join(','), ...arr.map((o) => headers.map((h) => esc(o?.[h])).join(','))].join('\r\n');

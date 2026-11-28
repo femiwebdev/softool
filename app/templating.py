@@ -31,5 +31,5 @@ templates.env.globals.update(
     all_tools=tools_for(settings.edition),
     suites=suites_for(settings.edition),
     runs_labels=RUNS_LABELS,
-    asset_version="2.1.0",
+    asset_version="2.2.0",
 )

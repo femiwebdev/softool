@@ -19,8 +19,9 @@ const out = join(root, "app", "static", "vendor");
 const FILES = [
   ["alpinejs", "dist/cdn.min.js", "alpine.min.js"],
   ["pdf-lib", "dist/pdf-lib.min.js", "pdf-lib.min.js"],
-  ["pdfjs-dist", "legacy/build/pdf.min.js", "pdfjs/pdf.min.js"],
-  ["pdfjs-dist", "legacy/build/pdf.worker.min.js", "pdfjs/pdf.worker.min.js"],
+  // Legacy build = extra polyfills for older phones and browsers.
+  ["pdfjs-dist", "legacy/build/pdf.min.mjs", "pdfjs/pdf.min.mjs"],
+  ["pdfjs-dist", "legacy/build/pdf.worker.min.mjs", "pdfjs/pdf.worker.min.mjs"],
   ["jszip", "dist/jszip.min.js", "jszip.min.js"],
   ["heic2any", "dist/heic2any.min.js", "heic2any.min.js"],
   ["qrcode-generator", "dist/qrcode.js", "qrcode.js"],

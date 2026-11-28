@@ -8,7 +8,7 @@ Softool's own code is MIT-licensed. It uses these open-source projects, each und
 |---|---|---|
 | Alpine.js | 3.17.5 | MIT |
 | pdf-lib | 1.17.1 | MIT |
-| pdf.js (pdfjs-dist) | 3.11.174 | Apache-2.0 |
+| pdf.js (pdfjs-dist, legacy build) | 6.5.438 | Apache-2.0 |
 | JSZip | 3.10.2 | MIT or GPL-3.0 (used under MIT) |
 | heic2any | 0.0.4 | MIT (bundles libheif, LGPL-3.0) |
 | qrcode-generator | 2.0.4 | MIT |

@@ -13,6 +13,14 @@
     return pdfjs.getDocument({ data, isEvalSupported: false, disableFontFace: false }).promise;
   }
 
+  /** Free pdf.js memory (pdf.js 6 closes documents through their loading task). */
+  async function closePdf(doc) {
+    try {
+      if (doc.loadingTask && doc.loadingTask.destroy) await doc.loadingTask.destroy();
+      else if (doc.destroy) await closePdf(doc);
+    } catch (_) { /* already closed */ }
+  }
+
   async function loadPdfLib(file, opts = {}) {
     const { PDFDocument } = await CR().load('pdflib');
     try {
@@ -106,7 +114,7 @@
         page.cleanup();
         onProgress && onProgress(i / doc.numPages);
       }
-      await doc.destroy();
+      await closePdf(doc);
       return thumbs;
     },
 
@@ -168,7 +176,7 @@
         canvas.width = canvas.height = 0;
         onProgress && onProgress((n + 1) / indices.length);
       }
-      await doc.destroy();
+      await closePdf(doc);
       return out;
     },
 
@@ -212,7 +220,7 @@
       const factory = await CR().load('qpdf');
       const logs = [];
       const mod = await factory({
-        locateFile: () => CR().VENDOR + 'qpdf/qpdf.wasm',
+        locateFile: () => `${CR().VENDOR}qpdf/qpdf.wasm?v=${CR().version()}`,
         noInitialRun: true,
         print: (t) => logs.push(t),
         printErr: (t) => logs.push(t),
@@ -377,7 +385,7 @@
         page.cleanup();
         onProgress && onProgress(i / src.numPages);
       }
-      await src.destroy();
+      await closePdf(src);
       return { bytes: await out.save({ useObjectStreams: true }) };
     },
 
@@ -450,7 +458,7 @@
         flush();
         page.cleanup();
       }
-      await doc.destroy();
+      await closePdf(doc);
       return md.replace(/\n{3,}/g, '\n\n');
     },
   };

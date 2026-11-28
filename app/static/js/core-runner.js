@@ -10,9 +10,11 @@
   'use strict';
 
   const VENDOR = '/static/vendor/';
+  // Cache-busting: library URLs carry the site version, so upgrades reach every visitor.
+  const V = () => (document.body && document.body.dataset.v) || '1';
   const LIBS = {
     pdflib: { src: 'pdf-lib.min.js', global: 'PDFLib' },
-    pdfjs: { src: 'pdfjs/pdf.min.js', global: 'pdfjsLib' },
+    pdfjs: { src: 'pdfjs/pdf.min.mjs', global: 'pdfjsLib', module: true },
     jszip: { src: 'jszip.min.js', global: 'JSZip' },
     heic2any: { src: 'heic2any.min.js', global: 'heic2any' },
     qrcode: { src: 'qrcode.js', global: 'qrcode' },
@@ -25,6 +27,7 @@
   const CoreRunner = {
     MAX_BROWSER_FILE_BYTES: 1024 * 1024 * 1024, // browsers struggle beyond ~1 GB
     VENDOR,
+    version: V,
 
     /** Load a pinned library once; resolves to its global object. */
     load(name) {
@@ -32,15 +35,23 @@
       if (!lib) return Promise.reject(new Error(`Unknown library: ${name}`));
       const key = lib.as || lib.global;
       if (window[key]) return Promise.resolve(window[key]);
+      if (!loading[name] && lib.module) {
+        // ES-module libraries (pdf.js 4+) are loaded with dynamic import().
+        loading[name] = import(`${VENDOR}${lib.src}?v=${V()}`).then((mod) => {
+          if (name === 'pdfjs') mod.GlobalWorkerOptions.workerSrc = `${VENDOR}pdfjs/pdf.worker.min.mjs?v=${V()}`;
+          window[key] = mod;
+          return mod;
+        }).catch((err) => {
+          delete loading[name];
+          throw new Error(`Could not load ${name}. Check your connection and try again.`);
+        });
+      }
       if (!loading[name]) {
         loading[name] = new Promise((resolve, reject) => {
           const s = document.createElement('script');
-          s.src = VENDOR + lib.src;
+          s.src = `${VENDOR}${lib.src}?v=${V()}`;
           s.async = true;
           s.onload = () => {
-            if (name === 'pdfjs') {
-              window.pdfjsLib.GlobalWorkerOptions.workerSrc = VENDOR + 'pdfjs/pdf.worker.min.js';
-            }
             if (lib.as) { window[lib.as] = window[lib.global]; try { delete window[lib.global]; } catch (_) { window[lib.global] = undefined; } }
             window[key] ? resolve(window[key]) : reject(new Error(`${name} failed to initialise`));
           };

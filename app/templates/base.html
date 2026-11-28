@@ -44,7 +44,7 @@
   <script defer src="{{ settings.analytics_script_url }}" data-domain="{{ settings.analytics_site_id }}" data-website-id="{{ settings.analytics_site_id }}"></script>
   {% endif %}
 </head>
-<body class="flex min-h-screen flex-col" data-app="{{ app_name }}" data-edition="{{ edition }}" data-max-upload="{{ settings.max_upload_bytes }}">
+<body class="flex min-h-screen flex-col" data-app="{{ app_name }}" data-edition="{{ edition }}" data-v="{{ asset_version }}" data-max-upload="{{ settings.max_upload_bytes }}">
   <a href="#main" class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[100] focus:rounded-lg focus:bg-brand-purple focus:px-4 focus:py-2 focus:text-white">Skip to content</a>
 
   <header class="navbar-glass sticky top-0 z-50" x-data="{ open: false }">
