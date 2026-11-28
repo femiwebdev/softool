@@ -19,7 +19,7 @@
     "jszip": "3.10.2",
     "onnxruntime-web": "1.31.1",
     "pdf-lib": "1.17.1",
-    "pdfjs-dist": "3.11.174",
+    "pdfjs-dist": "6.5.438",
     "qrcode-generator": "2.0.4"
   },
   "devDependencies": {
