@@ -81,7 +81,7 @@
 {% if tool %}
 <section class="mt-12 grid gap-6 md:grid-cols-2" aria-labelledby="howto-title" x-show="activeTab === '{{ tool.tab }}'">
   <div class="card">
-    <h2 id="howto-title" class="mb-4 text-lg font-bold text-white">How to {{ (landing.h1[0]|lower ~ landing.h1[1:]) if landing else 'use ' ~ tool.name }}</h2>
+    <h2 id="howto-title" class="mb-4 text-lg font-bold text-white">{% if landing and landing.task %}How to {{ landing.task }}{% else %}{{ tool.name }}: how it works{% endif %}</h2>
     <ol class="space-y-3 text-sm text-ink-muted">
       {% for step in tool.steps %}
       <li class="flex gap-3"><span class="flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full bg-brand-purple/20 text-xs font-bold text-brand-glow">{{ loop.index }}</span><span>{{ step }}</span></li>

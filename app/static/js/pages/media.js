@@ -36,7 +36,7 @@ function mediaSuite(initialTab) {
       const v = this.$refs.vwVideo;
       v.src = this.vw.url;
       v.onloadedmetadata = () => { this.vw.duration = v.duration || 0; this.vw.width = v.videoWidth; this.vw.height = v.videoHeight; v.currentTime = Math.min(1, (v.duration || 0) / 2); };
-      v.onerror = () => this.toast('Your browser cannot preview this video. Server mode may still work.', 'error');
+      v.onerror = () => this.toast('Your browser cannot preview this video.' + (document.body.dataset.edition === 'pro' ? ' Server mode may still work.' : ''), 'error');
     },
     grabFrame() {
       const v = this.$refs.vwVideo, c = this.$refs.vwCanvas;
@@ -77,7 +77,7 @@ function mediaSuite(initialTab) {
           });
           CoreRunner.downloadBlob(res.blob, res.name || outName);
         }
-        this.toast('Done — your download has started', 'success');
+        this.toast('Done — your download has started.', 'success');
       });
     },
     resetVideo() {

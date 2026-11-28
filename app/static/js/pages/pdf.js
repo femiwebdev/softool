@@ -170,7 +170,7 @@ function pdfSuite(initialTab) {
             bytes = r.bytes;
             if (!r.reached) {
               warn = true;
-              note = ` Closest we could get is ${fmt(r.bytes.length)}.` + (o.allowPages ? ' Try grayscale.' : ' Tick “Allow pages to become images”.');
+              note = ` Closest we could get is ${fmt(r.bytes.length)}.` + (o.allowPages ? ' Try greyscale.' : ' Tick “Allow pages to become images”.');
             } else if (r.how === 'pages') {
               note = ' Pages were turned into images to fit, so text is no longer selectable.';
             }

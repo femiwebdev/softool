@@ -45,7 +45,7 @@
 
     async getFFmpeg(onStatus) {
       if (!this.supported()) {
-        throw new Error('Your browser cannot run the in-browser video engine here (SharedArrayBuffer is unavailable). Try an up-to-date Chrome, Edge or Firefox, or use server mode.');
+        throw new Error('Your browser cannot run the in-browser video engine here (SharedArrayBuffer is unavailable). Try an up-to-date Chrome, Edge or Firefox' + (document.body.dataset.edition === 'pro' ? ', or use server mode.' : '.'));
       }
       if (ffmpegInstance) return ffmpegInstance;
       if (!ffmpegLoading) {
