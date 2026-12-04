@@ -12,7 +12,7 @@
   },
   "dependencies": {
     "@ffmpeg/core": "0.11.0",
-    "@ffmpeg/ffmpeg": "0.11.6",
+    "@ffmpeg/ffmpeg": "0.12.15",
     "@neslinesli93/qpdf-wasm": "0.3.1",
     "alpinejs": "3.17.5",
     "heic2any": "0.0.4",
